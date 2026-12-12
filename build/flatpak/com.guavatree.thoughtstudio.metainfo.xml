@@ -14,6 +14,9 @@
   </description>
   <launchable type="desktop-id">com.guavatree.thoughtstudio.desktop</launchable>
   <releases>
+    <release version="0.27.2" date="2026-12-12">
+      <description><p>New: Discord community link in the activity bar — join other users and shape the app's development.</p></description>
+    </release>
     <release version="0.27.1" date="2026-12-12">
       <description><p>Fix: launching Thought Studio while it is minimised to the tray now raises the existing window instead of starting a second instance. Fix: workspace layout sessions save correctly again after the identity migration.</p></description>
     </release>
