@@ -18,6 +18,8 @@ cp -a frontend/dist "$SRC/frontend/dist"
 # any other go files at root
 for f in *.go; do [ "$f" != main.go ] && [ "$f" != app.go ] && cp "$f" "$SRC/" 2>/dev/null || true; done
 cp build/appicon.png "$SRC/appicon.png"
+mkdir -p "$SRC/build"
+cp build/thoughtcompass-icon.png "$SRC/build/" 2>/dev/null || true
 cp build/snap/gui/thoughtstudio.desktop "$SRC/thoughtstudio.desktop"
 echo "== payload size =="
 du -sh "$SRC"

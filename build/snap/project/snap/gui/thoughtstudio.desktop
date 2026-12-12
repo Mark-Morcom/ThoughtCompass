@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Thought Studio
+GenericName=Task Manager
+Comment=Local-first hierarchical task manager
+Exec=thoughtstudio
+Icon=thoughtstudio
+Categories=Utility;
+Terminal=false
+StartupNotify=true
