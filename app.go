@@ -35,15 +35,15 @@ func (s *TaskService) Lists(envID string) ([]tasks.List, error) {
 func (s *TaskService) CreateList(envID, name, description string) (tasks.List, error) {
 	return s.scoped(envID).CreateList(name, description)
 }
-func (s *TaskService) RenameList(envID string, id int64, name string) error {
+func (s *TaskService) RenameList(envID string, id string, name string) error {
 	return s.scoped(envID).RenameList(id, name)
 }
-func (s *TaskService) DeleteList(envID string, id int64) error { return s.scoped(envID).DeleteList(id) }
-func (s *TaskService) ReorderLists(envID string, ids []int64) error {
+func (s *TaskService) DeleteList(envID string, id string) error { return s.scoped(envID).DeleteList(id) }
+func (s *TaskService) ReorderLists(envID string, ids []string) error {
 	return s.scoped(envID).ReorderLists(ids)
 }
 
-func (s *TaskService) TasksIn(envID string, listID int64, parentID *int64) ([]tasks.Task, error) {
+func (s *TaskService) TasksIn(envID string, listID string, parentID *string) ([]tasks.Task, error) {
 	return s.scoped(envID).TasksIn(listID, parentID)
 }
 func (s *TaskService) AllTasks(envID string) ([]tasks.Task, error) {
@@ -52,7 +52,7 @@ func (s *TaskService) AllTasks(envID string) ([]tasks.Task, error) {
 func (s *TaskService) Completed(envID string) ([]tasks.Task, error) {
 	return s.scoped(envID).Completed()
 }
-func (s *TaskService) Detail(envID string, id int64) (tasks.TaskDetail, error) {
+func (s *TaskService) Detail(envID string, id string) (tasks.TaskDetail, error) {
 	return s.scoped(envID).Detail(id)
 }
 func (s *TaskService) Search(envID, q string) ([]tasks.SearchResult, error) {
@@ -72,12 +72,12 @@ func (s *TaskService) Assistant(envID string) (tasks.AssistantData, error) {
 	return s.scoped(envID).Assistant()
 }
 func (s *TaskService) SetCapacity(v string) error       { return s.svc.SetCapacity(v) }
-func (s *TaskService) SetFocus(id int64, on bool) error { return s.svc.SetFocus(id, on) }
-func (s *TaskService) SetFocusTaskID(id int64) error    { return s.svc.SetFocusTaskID(id) }
+func (s *TaskService) SetFocus(id string, on bool) error { return s.svc.SetFocus(id, on) }
+func (s *TaskService) SetFocusTaskID(id string) error    { return s.svc.SetFocusTaskID(id) }
 func (s *TaskService) QuickCapture(envID, text string) (tasks.Task, error) {
 	return s.scoped(envID).QuickCapture(text)
 }
-func (s *TaskService) Breakdown(envID string, parentID int64, steps []string) ([]tasks.Task, error) {
+func (s *TaskService) Breakdown(envID string, parentID string, steps []string) ([]tasks.Task, error) {
 	return s.scoped(envID).Breakdown(parentID, steps)
 }
 func (s *TaskService) Settings() (map[string]string, error) { return s.svc.AllSettings() }
@@ -120,7 +120,7 @@ func (s *TaskService) RestoreEnvironmentSession(id string, historyRevision, revi
 func (s *TaskService) EnvironmentScope(id string) (tasks.EnvironmentScope, error) {
 	return s.svc.EnvironmentScope(id)
 }
-func (s *TaskService) SaveEnvironmentScope(id, mode string, listIDs, rootIDs []int64, defaultListID, defaultParentID, revision int64) (tasks.EnvironmentScope, error) {
+func (s *TaskService) SaveEnvironmentScope(id, mode string, listIDs, rootIDs []string, defaultListID, defaultParentID string, revision int64) (tasks.EnvironmentScope, error) {
 	return s.svc.SaveEnvironmentScope(id, tasks.EnvironmentScope{
 		Mode: mode, ListIDs: listIDs, RootIDs: rootIDs,
 		DefaultListID: defaultListID, DefaultParentID: defaultParentID, Revision: revision,
@@ -155,38 +155,38 @@ func (s *TaskService) SetThemeMode(dark bool) {
 		s.window.SetBackgroundColour(application.NewRGB(250, 250, 248))
 	}
 }
-func (s *TaskService) RestoreTask(id int64) error { return s.svc.RestoreDeleted(id) }
+func (s *TaskService) RestoreTask(id string) error { return s.svc.RestoreDeleted(id) }
 
 // ---- kanban ----
 
-func (s *TaskService) Board(envID string, listID, parentID int64) ([]tasks.Milestone, error) {
-	var l, p *int64
-	if listID > 0 {
+func (s *TaskService) Board(envID string, listID, parentID string) ([]tasks.Milestone, error) {
+	var l, p *string
+	if listID != "" {
 		l = &listID
 	}
-	if parentID > 0 {
+	if parentID != "" {
 		p = &parentID
 	}
 	return s.scoped(envID).Board(l, p)
 }
 func (s *TaskService) Milestones() ([]tasks.Milestone, error) { return s.svc.Milestones() }
-func (s *TaskService) SetMilestone(id, milestoneID int64) error {
+func (s *TaskService) SetMilestone(id, milestoneID string) error {
 	return s.svc.SetMilestone(id, milestoneID)
 }
 func (s *TaskService) CreateMilestone(name string, recorded bool) (tasks.Milestone, error) {
 	return s.svc.CreateMilestone(name, recorded)
 }
-func (s *TaskService) SetMilestoneRecorded(id int64, recorded bool) error {
+func (s *TaskService) SetMilestoneRecorded(id string, recorded bool) error {
 	return s.svc.SetMilestoneRecorded(id, recorded)
 }
 func (s *TaskService) FocusHeartbeat() error { return s.svc.FocusHeartbeat() }
-func (s *TaskService) RenameMilestone(id int64, name string) error {
+func (s *TaskService) RenameMilestone(id string, name string) error {
 	return s.svc.RenameMilestone(id, name)
 }
-func (s *TaskService) ReorderMilestones(ids []int64) error {
+func (s *TaskService) ReorderMilestones(ids []string) error {
 	return s.svc.ReorderMilestones(ids)
 }
-func (s *TaskService) DeleteMilestone(id int64) error     { return s.svc.DeleteMilestone(id) }
+func (s *TaskService) DeleteMilestone(id string) error     { return s.svc.DeleteMilestone(id) }
 func (s *TaskService) WIPCount(envID string) (int, error) { return s.scoped(envID).WIPCount() }
 
 // ---- events ----
@@ -208,7 +208,7 @@ func (s *TaskService) CreateEvent(envID, title, day string, endDay string, start
 func (s *TaskService) UpdateEvent(envID string, e tasks.Event) error {
 	return s.scoped(envID).UpdateEvent(e)
 }
-func (s *TaskService) DeleteEvent(envID string, id int64) error { return s.scoped(envID).DeleteEvent(id) }
+func (s *TaskService) DeleteEvent(envID string, id string) error { return s.scoped(envID).DeleteEvent(id) }
 func (s *TaskService) EventsIn(envID, from, to string) ([]tasks.EventOccurrence, error) {
 	return s.scoped(envID).EventsIn(from, to)
 }
@@ -216,7 +216,7 @@ func (s *TaskService) EventsIn(envID, from, to string) ([]tasks.EventOccurrence,
 // ---- dates & dependencies ----
 
 // SetDates updates a task's planned start/finish (empty string clears).
-func (s *TaskService) SetDates(id int64, start, finish string) error {
+func (s *TaskService) SetDates(id string, start, finish string) error {
 	var sp, fp *string
 	if strings.TrimSpace(start) != "" {
 		sp = &start
@@ -226,52 +226,52 @@ func (s *TaskService) SetDates(id int64, start, finish string) error {
 	}
 	return s.svc.SetDates(id, sp, fp)
 }
-func (s *TaskService) SetGanttMilestone(id int64, on bool) error {
+func (s *TaskService) SetGanttMilestone(id string, on bool) error {
 	return s.svc.SetGanttMilestone(id, on)
 }
-func (s *TaskService) AddDependency(taskID, depID int64) error {
+func (s *TaskService) AddDependency(taskID, depID string) error {
 	return s.svc.AddDependency(taskID, depID)
 }
-func (s *TaskService) RemoveDependency(taskID, depID int64) error {
+func (s *TaskService) RemoveDependency(taskID, depID string) error {
 	return s.svc.RemoveDependency(taskID, depID)
 }
-func (s *TaskService) Dependencies(envID string, taskID int64) ([]tasks.Task, error) {
+func (s *TaskService) Dependencies(envID string, taskID string) ([]tasks.Task, error) {
 	return s.scoped(envID).Dependencies(taskID)
 }
 func (s *TaskService) CalendarEntries(envID, from, to string) ([]tasks.Task, error) {
 	return s.scoped(envID).CalendarEntries(from, to)
 }
-func (s *TaskService) Gantt(envID string, listID int64) (tasks.GanttView, error) {
-	var l *int64
-	if listID > 0 {
+func (s *TaskService) Gantt(envID string, listID string) (tasks.GanttView, error) {
+	var l *string
+	if listID != "" {
 		l = &listID
 	}
 	return s.scoped(envID).Gantt(l)
 }
-func (s *TaskService) Activity(envID string, listID int64) ([]tasks.ActivityRow, error) {
-	var l *int64
-	if listID > 0 {
+func (s *TaskService) Activity(envID string, listID string) ([]tasks.ActivityRow, error) {
+	var l *string
+	if listID != "" {
 		l = &listID
 	}
 	return s.scoped(envID).Activity(l)
 }
-func (s *TaskService) PostponeTask(id int64, days int) error {
+func (s *TaskService) PostponeTask(id string, days int) error {
 	return s.svc.PostponeTask(id, days)
 }
 
-func (s *TaskService) CreateTask(envID string, listID int64, parentID *int64, title string) (tasks.Task, error) {
+func (s *TaskService) CreateTask(envID string, listID string, parentID *string, title string) (tasks.Task, error) {
 	return s.scoped(envID).CreateTask(listID, parentID, title)
 }
-func (s *TaskService) UpdateTask(id int64, title, description string, dueDate *string, priority int) error {
+func (s *TaskService) UpdateTask(id string, title, description string, dueDate *string, priority int) error {
 	return s.svc.UpdateTask(id, title, description, dueDate, tasks.Priority(priority))
 }
-func (s *TaskService) CompleteTask(id int64) error { return s.svc.CompleteTask(id) }
-func (s *TaskService) ReopenTask(id int64) error   { return s.svc.ReopenTask(id) }
-func (s *TaskService) DeleteTask(id int64) error   { return s.svc.DeleteTask(id) }
-func (s *TaskService) MoveTask(id, listID int64, parentID *int64, index int) error {
+func (s *TaskService) CompleteTask(id string) error { return s.svc.CompleteTask(id) }
+func (s *TaskService) ReopenTask(id string) error   { return s.svc.ReopenTask(id) }
+func (s *TaskService) DeleteTask(id string) error   { return s.svc.DeleteTask(id) }
+func (s *TaskService) MoveTask(id, listID string, parentID *string, index int) error {
 	return s.svc.MoveTask(id, listID, parentID, index)
 }
-func (s *TaskService) ReorderTasks(listID int64, parentID *int64, ids []int64) error {
+func (s *TaskService) ReorderTasks(listID string, parentID *string, ids []string) error {
 	return s.svc.ReorderTasks(listID, parentID, ids)
 }
 

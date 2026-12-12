@@ -11,7 +11,7 @@ const (
 )
 
 type List struct {
-	ID          int64  `json:"id"`
+	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	SortOrder   int64  `json:"sortOrder"`
@@ -22,9 +22,9 @@ type List struct {
 }
 
 type Task struct {
-	ID          int64  `json:"id"`
-	ListID      int64  `json:"listId"`
-	ParentID    *int64 `json:"parentId"`
+	ID          string  `json:"id"`
+	ListID      string  `json:"listId"`
+	ParentID    *string `json:"parentId"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	// DueDate is "YYYY-MM-DD", or "YYYY-MM-DD HH:MM" when a time was given.
@@ -47,7 +47,7 @@ type Task struct {
 	LastOpenedAt *int64 `json:"lastOpenedAt"`
 	// MilestoneID is the workflow column on Kanban boards. Independent of
 	// completion state — kept consistent by the completion engine.
-	MilestoneID int64 `json:"milestoneId"`
+	MilestoneID string `json:"milestoneId"`
 	// Aggregates for display (direct children only)
 	ChildCount          int64 `json:"childCount"`
 	CompletedChildCount int64 `json:"completedChildCount"`
@@ -63,15 +63,15 @@ type Task struct {
 // session as ending at its last heartbeat, so a crash or quit loses at
 // most a few minutes rather than inflating the time away.
 type FocusSession struct {
-	ID        int64 `json:"id"`
-	TaskID    int64 `json:"taskId"`
+	ID        string `json:"id"`
+	TaskID    string `json:"taskId"`
 	StartedAt int64 `json:"startedAt"`
 	LastBeat  int64 `json:"lastBeat"`
 	EndedAt   int64 `json:"endedAt"`
 }
 
 type Milestone struct {
-	ID         int64  `json:"id"`
+	ID         string `json:"id"`
 	Name       string `json:"name"`
 	SortOrder  int64  `json:"sortOrder"`
 	IsRecorded bool   `json:"isRecorded"`
@@ -115,9 +115,9 @@ func nsStr(v sql.NullString) *string {
 	return &s
 }
 
-func ni(v *int64) sql.NullInt64 {
+func nstr(v *string) sql.NullString {
 	if v == nil {
-		return sql.NullInt64{}
+		return sql.NullString{}
 	}
-	return sql.NullInt64{Int64: *v, Valid: true}
+	return sql.NullString{String: *v, Valid: true}
 }

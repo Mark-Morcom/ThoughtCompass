@@ -11,10 +11,10 @@ import (
 
 type EnvironmentScope struct {
 	Mode            string  `json:"mode"`
-	ListIDs         []int64 `json:"listIDs"`
-	RootIDs         []int64 `json:"rootIDs"`
-	DefaultListID   int64   `json:"defaultListID"`
-	DefaultParentID int64   `json:"defaultParentID"`
+	ListIDs         []string `json:"listIDs"`
+	RootIDs         []string `json:"rootIDs"`
+	DefaultListID   string  `json:"defaultListID"`
+	DefaultParentID string  `json:"defaultParentID"`
 	Revision        int64   `json:"revision"`
 }
 
@@ -35,14 +35,14 @@ func (s *Service) InEnvironmentRevision(id string, revision int64) *Service {
 }
 
 func (s *Service) EnvironmentScope(id string) (EnvironmentScope, error) {
-	scope := EnvironmentScope{ListIDs: []int64{}, RootIDs: []int64{}}
-	err := s.db.DB().QueryRowContext(s.ctx(), `SELECT scope_mode,scope_revision,COALESCE(capture_list_id,0),COALESCE(capture_parent_id,0) FROM workspaces WHERE id=?`, id).Scan(&scope.Mode, &scope.Revision, &scope.DefaultListID, &scope.DefaultParentID)
+	scope := EnvironmentScope{ListIDs: []string{}, RootIDs: []string{}}
+	err := s.db.DB().QueryRowContext(s.ctx(), `SELECT scope_mode,scope_revision,COALESCE(capture_list_id,''),COALESCE(capture_parent_id,'') FROM workspaces WHERE id=?`, id).Scan(&scope.Mode, &scope.Revision, &scope.DefaultListID, &scope.DefaultParentID)
 	if err != nil {
 		return scope, err
 	}
 	for _, member := range []struct {
 		query string
-		ids   *[]int64
+		ids   *[]string
 	}{
 		{`SELECT list_id FROM workspace_lists WHERE workspace_id=? ORDER BY list_id`, &scope.ListIDs},
 		{`SELECT task_id FROM workspace_roots WHERE workspace_id=? ORDER BY task_id`, &scope.RootIDs},
@@ -52,7 +52,7 @@ func (s *Service) EnvironmentScope(id string) (EnvironmentScope, error) {
 			return scope, err
 		}
 		for rows.Next() {
-			var value int64
+			var value string
 			if err := rows.Scan(&value); err != nil {
 				rows.Close()
 				return scope, err
@@ -65,7 +65,7 @@ func (s *Service) EnvironmentScope(id string) (EnvironmentScope, error) {
 			return scope, err
 		}
 	}
-	if scope.DefaultParentID != 0 {
+	if scope.DefaultParentID != "" {
 		if err := s.db.DB().QueryRowContext(s.ctx(), `SELECT list_id FROM tasks WHERE id=?`, scope.DefaultParentID).Scan(&scope.DefaultListID); err != nil {
 			return scope, err
 		}
@@ -73,14 +73,14 @@ func (s *Service) EnvironmentScope(id string) (EnvironmentScope, error) {
 	return scope, nil
 }
 
-func normalizeScopeIDs(ids []int64) ([]int64, error) {
+func normalizeScopeIDs(ids []string) ([]string, error) {
 	if len(ids) > 128 {
 		return nil, errors.New("an environment can reference at most 128 lists and 128 project roots")
 	}
-	seen := map[int64]bool{}
-	out := []int64{}
+	seen := map[string]bool{}
+	out := []string{}
 	for _, id := range ids {
-		if id <= 0 {
+		if id == "" {
 			return nil, errors.New("invalid scope reference")
 		}
 		if !seen[id] {
@@ -88,7 +88,7 @@ func normalizeScopeIDs(ids []int64) ([]int64, error) {
 			seen[id] = true
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	sort.Strings(out)
 	return out, nil
 }
 
@@ -96,7 +96,7 @@ func (s *Service) SaveEnvironmentScope(id string, scope EnvironmentScope) (Envir
 	if id == "everything" {
 		return EnvironmentScope{}, errors.New("Everything always includes all lists and tasks")
 	}
-	if (scope.Mode != "all" && scope.Mode != "selected") || scope.Revision < 0 || scope.DefaultListID < 0 || scope.DefaultParentID < 0 || (scope.DefaultListID == 0 && scope.DefaultParentID != 0) {
+	if (scope.Mode != "all" && scope.Mode != "selected") || scope.Revision < 0 || (scope.DefaultListID == "" && scope.DefaultParentID != "") {
 		return EnvironmentScope{}, errors.New("invalid environment scope")
 	}
 	var err error
@@ -107,7 +107,7 @@ func (s *Service) SaveEnvironmentScope(id string, scope EnvironmentScope) (Envir
 		return EnvironmentScope{}, err
 	}
 	err = s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
-		result, err := tx.Exec(`UPDATE workspaces SET scope_mode=?,capture_list_id=NULLIF(?,0),capture_parent_id=NULLIF(?,0),scope_revision=scope_revision+1 WHERE id=? AND scope_revision=?`, scope.Mode, scope.DefaultListID, scope.DefaultParentID, id, scope.Revision)
+		result, err := tx.Exec(`UPDATE workspaces SET scope_mode=?,capture_list_id=NULLIF(?,''),capture_parent_id=NULLIF(?,''),scope_revision=scope_revision+1 WHERE id=? AND scope_revision=?`, scope.Mode, scope.DefaultListID, scope.DefaultParentID, id, scope.Revision)
 		if err != nil {
 			return err
 		}
@@ -130,9 +130,9 @@ func (s *Service) SaveEnvironmentScope(id string, scope EnvironmentScope) (Envir
 				return err
 			}
 		}
-		if scope.DefaultListID != 0 {
-			var parentID *int64
-			if scope.DefaultParentID != 0 {
+		if scope.DefaultListID != "" {
+			var parentID *string
+			if scope.DefaultParentID != "" {
 				parentID = &scope.DefaultParentID
 			}
 			return s.InEnvironment(id).checkScopeCreation(tx, scope.DefaultListID, parentID)
@@ -156,9 +156,9 @@ const scopeCTE = `WITH RECURSIVE environment_task_ids(id) AS (
  SELECT t.id FROM tasks t JOIN environment_task_ids p ON p.id=t.parent_id
  JOIN lists l ON l.id=t.list_id WHERE t.deleted_at IS NULL AND l.deleted_at IS NULL
 ), environment_tasks AS (
- SELECT t.* FROM tasks t JOIN environment_task_ids v ON v.id=t.id
+ SELECT t.rowid, t.* FROM tasks t JOIN environment_task_ids v ON v.id=t.id
 ), environment_lists AS (
- SELECT l.* FROM lists l WHERE EXISTS (
+ SELECT l.rowid, l.* FROM lists l WHERE EXISTS (
   SELECT 1 FROM workspaces w WHERE w.id=@environment AND (w.scope_mode='all'
    OR EXISTS (SELECT 1 FROM workspace_lists m WHERE m.workspace_id=w.id AND m.list_id=l.id)
    OR EXISTS (SELECT 1 FROM environment_tasks t WHERE t.list_id=l.id)))
@@ -191,13 +191,13 @@ func (s *Service) readRow(ctx context.Context, query string, args ...any) *sql.R
 	return s.db.DB().QueryRowContext(ctx, query, args...)
 }
 
-func (s *Service) ContainsTask(id int64) (bool, error) {
+func (s *Service) ContainsTask(id string) (bool, error) {
 	var exists bool
 	err := s.readRow(s.ctx(), `SELECT EXISTS(SELECT 1 FROM tasks t WHERE t.id=? AND t.deleted_at IS NULL)`, id).Scan(&exists)
 	return exists, err
 }
 
-func (s *Service) checkScopeCreation(tx *sql.Tx, listID int64, parentID *int64) error {
+func (s *Service) checkScopeCreation(tx *sql.Tx, listID string, parentID *string) error {
 	if s.environmentID == "" {
 		return nil
 	}
@@ -226,19 +226,19 @@ func (s *Service) checkScopeCreation(tx *sql.Tx, listID int64, parentID *int64) 
 	return nil
 }
 
-func (s *Service) captureDestination() (int64, *int64, error) {
+func (s *Service) captureDestination() (string, *string, error) {
 	scope, err := s.EnvironmentScope(s.environmentID)
 	if err != nil {
-		return 0, nil, err
+		return "", nil, err
 	}
-	if scope.DefaultParentID != 0 {
+	if scope.DefaultParentID != "" {
 		return scope.DefaultListID, &scope.DefaultParentID, nil
 	}
-	if scope.DefaultListID != 0 {
+	if scope.DefaultListID != "" {
 		return scope.DefaultListID, nil, nil
 	}
 	if scope.Mode == "selected" {
-		return 0, nil, ErrScopeDestination
+		return "", nil, ErrScopeDestination
 	}
 	id, err := (&Service{db: s.db}).inboxID()
 	return id, nil, err

@@ -27,7 +27,7 @@ func mustList(t *testing.T, s *Service, name string) List {
 	return l
 }
 
-func mustTask(t *testing.T, s *Service, listID int64, parent *int64, title string) Task {
+func mustTask(t *testing.T, s *Service, listID string, parent *string, title string) Task {
 	t.Helper()
 	tk, err := s.CreateTask(listID, parent, title)
 	if err != nil {
@@ -36,7 +36,7 @@ func mustTask(t *testing.T, s *Service, listID int64, parent *int64, title strin
 	return tk
 }
 
-func completed(t *testing.T, s *Service, id int64) bool {
+func completed(t *testing.T, s *Service, id string) bool {
 	t.Helper()
 	tk, err := s.GetTask(id)
 	if err != nil {
@@ -45,7 +45,7 @@ func completed(t *testing.T, s *Service, id int64) bool {
 	return tk.CompletedAt != nil
 }
 
-func ptr(v int64) *int64 { return &v }
+func ptr(v string) *string { return &v }
 
 func TestCreateListAndTasks(t *testing.T) {
 	s, done := newSvc(t)
@@ -122,9 +122,9 @@ func TestReopenCascadesToAncestors(t *testing.T) {
 	if err := s.ReopenTask(c.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []int64{a.ID, b.ID, c.ID} {
+	for _, id := range []string{a.ID, b.ID, c.ID} {
 		if completed(t, s, id) {
-			t.Fatalf("task %d still completed", id)
+			t.Fatalf("task %q still completed", id)
 		}
 	}
 }
@@ -231,11 +231,11 @@ func TestReorderPersists(t *testing.T) {
 	t2 := mustTask(t, s, l.ID, nil, "t2")
 	t3 := mustTask(t, s, l.ID, nil, "t3")
 
-	if err := s.ReorderTasks(l.ID, nil, []int64{t3.ID, t1.ID, t2.ID}); err != nil {
+	if err := s.ReorderTasks(l.ID, nil, []string{t3.ID, t1.ID, t2.ID}); err != nil {
 		t.Fatal(err)
 	}
 	tops, _ := s.TasksIn(l.ID, nil)
-	want := []int64{t3.ID, t1.ID, t2.ID}
+	want := []string{t3.ID, t1.ID, t2.ID}
 	for i, tk := range tops {
 		if tk.ID != want[i] {
 			t.Fatalf("order = %+v", tops)
@@ -243,7 +243,7 @@ func TestReorderPersists(t *testing.T) {
 	}
 	// Reject ids that don't belong to the scope.
 	child := mustTask(t, s, l.ID, ptr(t3.ID), "kid")
-	if err := s.ReorderTasks(l.ID, nil, []int64{child.ID}); err == nil {
+	if err := s.ReorderTasks(l.ID, nil, []string{child.ID}); err == nil {
 		t.Fatal("expected scope error")
 	}
 }

@@ -1,17 +1,17 @@
 package tasks
 
 import (
+	"thoughtcompass/internal/db"
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 	"strings"
 )
 
 // Board scopes: combined (listID nil, parentID nil) shows root tasks across
 // all lists; list board (listID set) shows that list's roots; parent board
 // (parentID set) shows that task's direct children.
-func (s *Service) Board(listID, parentID *int64) ([]Milestone, error) {
+func (s *Service) Board(listID, parentID *string) ([]Milestone, error) {
 	ms, err := s.Milestones()
 	if err != nil {
 		return nil, err
@@ -34,12 +34,12 @@ func (s *Service) Board(listID, parentID *int64) ([]Milestone, error) {
 		(SELECT COUNT(*) FROM tasks c WHERE c.parent_id=t.id AND c.deleted_at IS NULL AND c.completed_at IS NOT NULL)
 		FROM tasks t
 		 WHERE t.deleted_at IS NULL AND `+where+`
-		 ORDER BY t.milestone_id, t.sort_order, t.id`, args...)
+		 ORDER BY t.milestone_id, t.sort_order, t.rowid`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	byMs := map[int64][]Task{}
+	byMs := map[string][]Task{}
 	for rows.Next() {
 		t, err := scanTaskAgg(rows)
 		if err != nil {
@@ -61,7 +61,7 @@ func (s *Service) Board(listID, parentID *int64) ([]Milestone, error) {
 func (s *Service) attachChildTitles(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, ms []Milestone) ([]Milestone, error) {
-	var ids []int64
+	var ids []string
 	for i := range ms {
 		for _, t := range ms[i].Tasks {
 			if t.ChildCount > 0 {
@@ -80,14 +80,14 @@ func (s *Service) attachChildTitles(ctx context.Context, q interface {
 	rows, err := q.QueryContext(ctx,
 		`SELECT parent_id, title FROM tasks
 		 WHERE parent_id IN (`+placeholders+`) AND deleted_at IS NULL
-		 ORDER BY sort_order, id`, args...)
+		 ORDER BY sort_order, rowid`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	titles := map[int64][]string{}
+	titles := map[string][]string{}
 	for rows.Next() {
-		var pid int64
+		var pid string
 		var title string
 		if err := rows.Scan(&pid, &title); err != nil {
 			return nil, err
@@ -110,7 +110,7 @@ func (s *Service) attachChildTitles(ctx context.Context, q interface {
 // Milestones lists workflow columns in order.
 func (s *Service) Milestones() ([]Milestone, error) {
 	rows, err := s.readQuery(s.ctx(),
-		`SELECT id, name, sort_order, is_done, is_wip, is_recorded FROM milestones ORDER BY sort_order, id`)
+		`SELECT id, name, sort_order, is_done, is_wip, is_recorded FROM milestones ORDER BY sort_order, rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (s *Service) Milestones() ([]Milestone, error) {
 // SetMilestone moves a task to a workflow column. Done columns go through
 // the real completion engine (so open children block the move); dragging a
 // completed task out of Done reopens it per the existing rules.
-func (s *Service) SetMilestone(id, milestoneID int64) error {
+func (s *Service) SetMilestone(id, milestoneID string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		m, err := s.milestoneByID(s.ctx(), tx, milestoneID)
 		if err != nil {
@@ -161,7 +161,7 @@ func (s *Service) SetMilestone(id, milestoneID int64) error {
 				`UPDATE tasks SET completed_at=NULL, updated_at=? WHERE id=?`, now(), id); err != nil {
 				return err
 			}
-			var toReopen []int64
+			var toReopen []string
 			for _, a := range ancs {
 				var c sql.NullInt64
 				if err := tx.QueryRowContext(s.ctx(), `SELECT completed_at FROM tasks WHERE id=?`, a).Scan(&c); err != nil {
@@ -183,7 +183,7 @@ func (s *Service) SetMilestone(id, milestoneID int64) error {
 		if err != nil {
 			return err
 		}
-		if err := logEventTx(s.ctx(), tx, id, "moved", strconv.FormatInt(milestoneID, 10)); err != nil {
+		if err := logEventTx(s.ctx(), tx, id, "moved", milestoneID); err != nil {
 			return err
 		}
 		return s.propagateMilestoneTx(s.ctx(), tx, id)
@@ -194,7 +194,7 @@ func (s *Service) SetMilestone(id, milestoneID int64) error {
 // a parent shows the column of its most-advanced incomplete child, or the
 // first column when every incomplete child is still at the start. Completed
 // children are ignored — the completion engine owns the done state.
-func (s *Service) propagateMilestoneTx(ctx context.Context, tx *sql.Tx, id int64) error {
+func (s *Service) propagateMilestoneTx(ctx context.Context, tx *sql.Tx, id string) error {
 	ancs, err := ancestorIDs(ctx, tx, id)
 	if err != nil {
 		return err
@@ -208,7 +208,7 @@ func (s *Service) propagateMilestoneTx(ctx context.Context, tx *sql.Tx, id int64
 		if done.Valid {
 			continue
 		}
-		var target sql.NullInt64
+		var target sql.NullString
 		if err := tx.QueryRowContext(ctx, `
 SELECT m.id FROM tasks t JOIN milestones m ON m.id=t.milestone_id
 WHERE t.parent_id=? AND t.deleted_at IS NULL AND t.completed_at IS NULL
@@ -216,7 +216,7 @@ ORDER BY m.sort_order DESC, m.id DESC LIMIT 1`, a).Scan(&target); err != nil {
 			return err
 		}
 		if target.Valid {
-			if _, err := tx.ExecContext(ctx, `UPDATE tasks SET milestone_id=? WHERE id=?`, target.Int64, a); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE tasks SET milestone_id=? WHERE id=?`, target.String, a); err != nil {
 				return err
 			}
 		}
@@ -234,13 +234,12 @@ func (s *Service) CreateMilestone(name string, recorded bool) (Milestone, error)
 	if recorded {
 		rec = 1
 	}
-	res, err := s.db.DB().ExecContext(s.ctx(), `
-INSERT INTO milestones(name, sort_order, is_recorded)
-VALUES(?, COALESCE((SELECT MAX(sort_order)+1 FROM milestones),0), ?)`, name, rec)
-	if err != nil {
+	m.ID = db.NewUUID()
+	if _, err := s.db.DB().ExecContext(s.ctx(), `
+INSERT INTO milestones(id, name, sort_order, is_recorded)
+VALUES(?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM milestones),0), ?)`, m.ID, name, rec); err != nil {
 		return m, err
 	}
-	m.ID, _ = res.LastInsertId()
 	m.Name = name
 	ms, err := s.Milestones()
 	if err != nil {
@@ -256,7 +255,7 @@ VALUES(?, COALESCE((SELECT MAX(sort_order)+1 FROM milestones),0), ?)`, name, rec
 
 // SetMilestoneRecorded toggles whether time spent in a column counts as
 // active work in the activity timeline.
-func (s *Service) SetMilestoneRecorded(id int64, recorded bool) error {
+func (s *Service) SetMilestoneRecorded(id string, recorded bool) error {
 	// Recording is meaningless in the done column — completed work accrues nothing.
 	rec := 0
 	if recorded {
@@ -266,7 +265,7 @@ func (s *Service) SetMilestoneRecorded(id int64, recorded bool) error {
 	return err
 }
 
-func (s *Service) RenameMilestone(id int64, name string) error {
+func (s *Service) RenameMilestone(id string, name string) error {
 	if strings.TrimSpace(name) == "" {
 		return ErrTitleRequired
 	}
@@ -277,7 +276,7 @@ func (s *Service) RenameMilestone(id int64, name string) error {
 	return ensureAffected(res)
 }
 
-func (s *Service) ReorderMilestones(ids []int64) error {
+func (s *Service) ReorderMilestones(ids []string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		for i, id := range ids {
 			if _, err := tx.ExecContext(s.ctx(),
@@ -292,7 +291,7 @@ func (s *Service) ReorderMilestones(ids []int64) error {
 // DeleteMilestone removes a column; its tasks are merged into the first
 // remaining column. Completion state is preserved — a completed task moved
 // out of a deleted Done column stays completed.
-func (s *Service) DeleteMilestone(id int64) error {
+func (s *Service) DeleteMilestone(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		if _, err := s.milestoneByID(s.ctx(), tx, id); err != nil {
 			return err
@@ -304,7 +303,7 @@ func (s *Service) DeleteMilestone(id int64) error {
 		if count <= 1 {
 			return errors.New("cannot delete the last milestone")
 		}
-		var target int64
+		var target string
 		if err := tx.QueryRowContext(s.ctx(),
 			`SELECT id FROM milestones WHERE id<>? ORDER BY sort_order, id LIMIT 1`, id).Scan(&target); err != nil {
 			return err
@@ -335,7 +334,7 @@ WHERE t.deleted_at IS NULL AND t.completed_at IS NULL AND m.is_wip=1`).Scan(&n)
 
 // ---- helpers ----
 
-func (s *Service) milestoneByID(ctx context.Context, tx *sql.Tx, id int64) (Milestone, error) {
+func (s *Service) milestoneByID(ctx context.Context, tx *sql.Tx, id string) (Milestone, error) {
 	var m Milestone
 	var done, wip, rec int
 	err := tx.QueryRowContext(ctx,
@@ -351,27 +350,27 @@ func (s *Service) milestoneByID(ctx context.Context, tx *sql.Tx, id int64) (Mile
 // doneMilestoneID returns the is_done column (first if several).
 func (s *Service) doneMilestoneID(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}) (int64, error) {
-	var id int64
+}) (string, error) {
+	var id string
 	err := q.QueryRowContext(ctx,
 		`SELECT id FROM milestones WHERE is_done=1 ORDER BY sort_order, id LIMIT 1`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		// No done column defined: create none — return 0 and let callers skip.
-		return 0, nil
+		// No done column defined: none — return "" and let callers skip.
+		return "", nil
 	}
 	return id, err
 }
 
 // firstMilestoneID returns the topmost column.
-func (s *Service) firstMilestoneID(ctx context.Context, tx *sql.Tx) (int64, error) {
-	var id int64
+func (s *Service) firstMilestoneID(ctx context.Context, tx *sql.Tx) (string, error) {
+	var id string
 	err := tx.QueryRowContext(ctx,
 		`SELECT id FROM milestones ORDER BY sort_order, id LIMIT 1`).Scan(&id)
 	return id, err
 }
 
 // resetMilestonesTx moves reopened tasks back to the first column.
-func (s *Service) resetMilestonesTx(ctx context.Context, tx *sql.Tx, ids []int64) error {
+func (s *Service) resetMilestonesTx(ctx context.Context, tx *sql.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}

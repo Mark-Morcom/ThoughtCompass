@@ -8,10 +8,10 @@ function session(editors = [newEditor('calendar')]) {
 }
 
 test('v1 migrates to one stable editor without copying resource data', () => {
-  const restored = parseEditorSession(JSON.stringify(shellSnapshot('list', 42, 'planned', false, 300)))
+  const restored = parseEditorSession(JSON.stringify(shellSnapshot('list', 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', 'planned', false, 300)))
   assert.equal(restored.version, 2)
   assert.equal(restored.editors[0].id, 'main-editor')
-  assert.equal(restored.editors[0].listID, 42)
+  assert.equal(restored.editors[0].listID, 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')
   assert.equal(restored.activeId, 'main-editor')
 })
 
@@ -37,7 +37,7 @@ test('invalid sessions are rejected while unknown tools remain recoverable descr
     s => s.closed.push(s.editors[0]),
     s => s.editors[0].context = [],
     s => s.editors[0].groupId = 'split',
-    s => s.editors[0].listID = -1,
+    s => s.editors[0].listID = 42,
     s => s.editors = Array.from({ length: 65 }, () => newEditor('home')),
   ]) {
     const copy = structuredClone(state)

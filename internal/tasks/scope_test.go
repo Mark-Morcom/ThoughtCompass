@@ -14,12 +14,12 @@ func TestScopesApplyConsistentlyToEveryView(t *testing.T) {
 	}
 	excluded, _ := s.CreateTask(secondList.ID, nil, "Excluded")
 	env, _ := s.CreateEnvironment("View scope")
-	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", ListIDs: []int64{first.ID}}); err != nil {
+	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", ListIDs: []string{first.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	scoped := s.InEnvironment(env.ID)
-	onlyID := func(rows []Task) []int64 {
-		ids := make([]int64, 0, len(rows))
+	onlyID := func(rows []Task) []string {
+		ids := make([]string, 0, len(rows))
 		for _, t := range rows {
 			ids = append(ids, t.ID)
 		}
@@ -76,10 +76,10 @@ func TestScopeMembershipOverlapsAndDoesNotOwnTasks(t *testing.T) {
 	child, _ := s.CreateTask(list.ID, &root.ID, "Project child")
 	first, _ := s.CreateEnvironment("First scope")
 	second, _ := s.CreateEnvironment("Second scope")
-	if _, err := s.SaveEnvironmentScope(first.ID, EnvironmentScope{Mode: "selected", RootIDs: []int64{root.ID}, DefaultListID: list.ID, DefaultParentID: root.ID}); err != nil {
+	if _, err := s.SaveEnvironmentScope(first.ID, EnvironmentScope{Mode: "selected", RootIDs: []string{root.ID}, DefaultListID: list.ID, DefaultParentID: root.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SaveEnvironmentScope(second.ID, EnvironmentScope{Mode: "selected", ListIDs: []int64{list.ID}, RootIDs: []int64{root.ID}}); err != nil {
+	if _, err := s.SaveEnvironmentScope(second.ID, EnvironmentScope{Mode: "selected", ListIDs: []string{list.ID}, RootIDs: []string{root.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	visible, err := s.InEnvironment(first.ID).AllTasks()
@@ -123,10 +123,10 @@ func TestScopeEmptyInvalidAndOptimisticUpdates(t *testing.T) {
 	if _, err := s.SaveEnvironmentScope("everything", EnvironmentScope{Mode: "selected"}); err == nil {
 		t.Fatal("Everything was restricted")
 	}
-	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", Revision: 1, ListIDs: []int64{-1}}); err == nil {
+	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", Revision: 1, ListIDs: []string{"nonexistent-uuid"}}); err == nil {
 		t.Fatal("invalid membership accepted")
 	}
-	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", Revision: 1, DefaultListID: 99999}); err == nil {
+	if _, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", Revision: 1, DefaultListID: "nonexistent-uuid"}); err == nil {
 		t.Fatal("invalid destination accepted")
 	}
 	if rows, err := s.InEnvironment("missing").AllTasks(); err != nil || len(rows) != 0 {
@@ -141,7 +141,7 @@ func TestScopedCaptureStaysVisibleAndPreservesGlobalEngine(t *testing.T) {
 	parent, _ := s.CreateTask(list.ID, nil, "Parent")
 	project, _ := s.CreateTask(list.ID, &parent.ID, "Project")
 	env, _ := s.CreateEnvironment("Capture scope")
-	scope, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", RootIDs: []int64{project.ID}, DefaultListID: list.ID, DefaultParentID: project.ID})
+	scope, err := s.SaveEnvironmentScope(env.ID, EnvironmentScope{Mode: "selected", RootIDs: []string{project.ID}, DefaultListID: list.ID, DefaultParentID: project.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +157,8 @@ func TestScopedCaptureStaysVisibleAndPreservesGlobalEngine(t *testing.T) {
 		t.Fatal("out-of-scope child created")
 	}
 	scope.RootIDs = nil
-	scope.DefaultListID = 0
-	scope.DefaultParentID = 0
+	scope.DefaultListID = ""
+	scope.DefaultParentID = ""
 	if _, err := s.SaveEnvironmentScope(env.ID, scope); err != nil {
 		t.Fatal(err)
 	}

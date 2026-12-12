@@ -14,6 +14,9 @@
   </description>
   <launchable type="desktop-id">com.guavatree.thoughtstudio.desktop</launchable>
   <releases>
+    <release version="0.27.0" date="2026-12-12">
+      <description><p>Sync-ready identity: every task, list, milestone, event and session now carries a globally unique stable identifier instead of a database row number. Existing data migrates automatically and losslessly on first launch, with a safety backup taken beforehand. This is invisible in daily use — it is the foundation that future mobile applications and device synchronisation will build on.</p></description>
+    </release>
     <release version="0.26.1" date="2026-12-12">
       <description><p>Fix experience switching: the selector displayed Workshop regardless of the active experience, which made switching to Workshop impossible. Remove the Focus experience option until its interface genuinely exists — it previously opened Workshop, which was indistinguishable and confusing.</p></description>
     </release>

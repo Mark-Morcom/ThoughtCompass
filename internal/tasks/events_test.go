@@ -2,7 +2,7 @@ package tasks
 
 import "testing"
 
-func mkEvent(id int64, day string, startMin, endMin *int, rec string, endDay, until *string) Event {
+func mkEvent(id string, day string, startMin, endMin *int, rec string, endDay, until *string) Event {
 	return Event{ID: id, Day: day, StartMin: startMin, EndMin: endMin, Recurrence: rec, EndDay: endDay, Until: until, Title: "x"}
 }
 
@@ -10,7 +10,7 @@ func pint(v int) *int       { return &v }
 func pstr(v string) *string { return &v }
 
 func TestEventsInRangeOneOff(t *testing.T) {
-	evs := []Event{mkEvent(1, "2026-01-15", pint(840), pint(900), "", nil, nil)}
+	evs := []Event{mkEvent("1", "2026-01-15", pint(840), pint(900), "", nil, nil)}
 	occs := EventsInRange(evs, "2026-01-01", "2026-01-31")
 	if len(occs) != 1 || occs[0].Day != "2026-01-15" {
 		t.Fatalf("one-off: %+v", occs)
@@ -18,7 +18,7 @@ func TestEventsInRangeOneOff(t *testing.T) {
 }
 
 func TestEventsInRangeDaily(t *testing.T) {
-	evs := []Event{mkEvent(1, "2026-01-10", pint(570), pint(600), "daily", nil, nil)}
+	evs := []Event{mkEvent("1", "2026-01-10", pint(570), pint(600), "daily", nil, nil)}
 	occs := EventsInRange(evs, "2026-01-10", "2026-01-14")
 	if len(occs) != 5 {
 		t.Fatalf("daily count = %d, want 5", len(occs))
@@ -31,7 +31,7 @@ func TestEventsInRangeDaily(t *testing.T) {
 
 func TestEventsInRangeWeekdays(t *testing.T) {
 	// 2026-01-12 is a Monday. The week 12–18 has 5 weekdays.
-	evs := []Event{mkEvent(1, "2026-01-12", pint(570), pint(600), "weekdays", nil, nil)}
+	evs := []Event{mkEvent("1", "2026-01-12", pint(570), pint(600), "weekdays", nil, nil)}
 	occs := EventsInRange(evs, "2026-01-12", "2026-01-18")
 	if len(occs) != 5 {
 		t.Fatalf("weekdays count = %d, want 5: %+v", len(occs), occs)
@@ -44,7 +44,7 @@ func TestEventsInRangeWeekdays(t *testing.T) {
 }
 
 func TestEventsInRangeWeekly(t *testing.T) {
-	evs := []Event{mkEvent(1, "2026-01-13", nil, nil, "weekly", nil, nil)} // Tuesdays
+	evs := []Event{mkEvent("1", "2026-01-13", nil, nil, "weekly", nil, nil)} // Tuesdays
 	occs := EventsInRange(evs, "2026-01-01", "2026-02-03")
 	want := []string{"2026-01-13", "2026-01-20", "2026-01-27", "2026-02-03"}
 	if len(occs) != len(want) {
@@ -58,7 +58,7 @@ func TestEventsInRangeWeekly(t *testing.T) {
 }
 
 func TestEventsInRangeUntil(t *testing.T) {
-	evs := []Event{mkEvent(1, "2026-01-10", nil, nil, "daily", nil, pstr("2026-01-12"))}
+	evs := []Event{mkEvent("1", "2026-01-10", nil, nil, "daily", nil, pstr("2026-01-12"))}
 	occs := EventsInRange(evs, "2026-01-01", "2026-01-31")
 	if len(occs) != 3 {
 		t.Fatalf("until count = %d, want 3", len(occs))
@@ -66,7 +66,7 @@ func TestEventsInRangeUntil(t *testing.T) {
 }
 
 func TestEventsInRangeMultiDay(t *testing.T) {
-	evs := []Event{mkEvent(1, "2026-01-05", nil, nil, "", pstr("2026-01-08"), nil)}
+	evs := []Event{mkEvent("1", "2026-01-05", nil, nil, "", pstr("2026-01-08"), nil)}
 	// inside window: occurrence per day of the span
 	occs := EventsInRange(evs, "2026-01-01", "2026-01-31")
 	if len(occs) != 4 {
@@ -81,9 +81,9 @@ func TestEventsInRangeMultiDay(t *testing.T) {
 
 func TestBusyMinutes(t *testing.T) {
 	occs := []EventOccurrence{
-		{Event: mkEvent(1, "2026-01-15", pint(840), pint(900), "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
-		{Event: mkEvent(2, "2026-01-15", pint(1080), pint(1110), "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
-		{Event: mkEvent(3, "2026-01-15", nil, nil, "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
+		{Event: mkEvent("1", "2026-01-15", pint(840), pint(900), "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
+		{Event: mkEvent("2", "2026-01-15", pint(1080), pint(1110), "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
+		{Event: mkEvent("3", "2026-01-15", nil, nil, "", nil, nil), Day: "2026-01-15", EndDay: "2026-01-15"},
 	}
 	if got := BusyMinutes(occs, "2026-01-15"); got != 60+30+480 {
 		t.Fatalf("busy = %d, want %d", got, 570)

@@ -6,7 +6,7 @@
   let {
     savedState = {}, onState = () => {},
     revision = 0,
-    listID = 0,       // 0 = all lists
+    listID = '',       // 0 = all lists
     title = '',
     mode = $bindable('planned'),   // 'planned' | 'activity'
     onOpen,           // (taskId) => {}

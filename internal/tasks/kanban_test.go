@@ -159,7 +159,8 @@ func TestMilestoneCRUDAndMerge(t *testing.T) {
 
 	l := mustList(t, s, "L")
 	tk := mustTask(t, s, l.ID, nil, "task")
-	if err := s.SetMilestone(tk.ID, 2); err != nil {
+	seed := mustMilestones(t, s)
+	if err := s.SetMilestone(tk.ID, seed[1].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,17 +174,17 @@ func TestMilestoneCRUDAndMerge(t *testing.T) {
 	if err := s.RenameMilestone(m.ID, "Waiting for someone"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReorderMilestones([]int64{1, 2, m.ID, 3}); err != nil {
+	if err := s.ReorderMilestones([]string{seed[0].ID, seed[1].ID, m.ID, seed[2].ID}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Delete "In Progress" — task merges into first remaining column.
-	if err := s.DeleteMilestone(2); err != nil {
+	if err := s.DeleteMilestone(seed[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.GetTask(tk.ID)
-	if got.MilestoneID != 1 {
-		t.Fatalf("merge failed: milestone %d", got.MilestoneID)
+	if got.MilestoneID != seed[0].ID {
+		t.Fatalf("merge failed: milestone %s", got.MilestoneID)
 	}
 	// wip flag should have moved to the merge target.
 	ms := mustMilestones(t, s)
@@ -191,14 +192,14 @@ func TestMilestoneCRUDAndMerge(t *testing.T) {
 		t.Fatalf("wip flag lost on merge: %+v", ms)
 	}
 	// Done and the custom column can go — completed tasks keep completed_at.
-	if err := s.DeleteMilestone(3); err != nil {
+	if err := s.DeleteMilestone(seed[2].ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteMilestone(m.ID); err != nil {
 		t.Fatal(err)
 	}
 	// One column left: it cannot be deleted.
-	if err := s.DeleteMilestone(1); err == nil {
+	if err := s.DeleteMilestone(seed[0].ID); err == nil {
 		t.Fatal("expected error deleting last milestone")
 	}
 }
@@ -218,7 +219,7 @@ func TestMilestonePropagatesToParents(t *testing.T) {
 	}
 	got, _ := s.GetTask(p.ID)
 	if got.MilestoneID != ms[1].ID {
-		t.Fatalf("parent should show In Progress, got milestone %d", got.MilestoneID)
+		t.Fatalf("parent should show In Progress, got milestone %q", got.MilestoneID)
 	}
 	// Child moved back to To Do while sibling still there → parent To Do.
 	if err := s.SetMilestone(c1.ID, ms[0].ID); err != nil {
@@ -226,7 +227,7 @@ func TestMilestonePropagatesToParents(t *testing.T) {
 	}
 	got, _ = s.GetTask(p.ID)
 	if got.MilestoneID != ms[0].ID {
-		t.Fatalf("parent should fall back to To Do, got %d", got.MilestoneID)
+		t.Fatalf("parent should fall back to To Do, got %q", got.MilestoneID)
 	}
 	// Deleting the in-progress child lowers the parent again.
 	if err := s.SetMilestone(c2.ID, ms[1].ID); err != nil {
@@ -237,7 +238,7 @@ func TestMilestonePropagatesToParents(t *testing.T) {
 	}
 	got, _ = s.GetTask(p.ID)
 	if got.MilestoneID != ms[0].ID {
-		t.Fatalf("parent should return to To Do after child delete, got %d", got.MilestoneID)
+		t.Fatalf("parent should return to To Do after child delete, got %q", got.MilestoneID)
 	}
 }
 
@@ -248,7 +249,8 @@ func TestWIPCount(t *testing.T) {
 	l := mustList(t, s, "L")
 	mustTask(t, s, l.ID, nil, "todo")
 	inProg := mustTask(t, s, l.ID, nil, "doing")
-	if err := s.SetMilestone(inProg.ID, 2); err != nil {
+	wipMs := mustMilestones(t, s)
+	if err := s.SetMilestone(inProg.ID, wipMs[1].ID); err != nil {
 		t.Fatal(err)
 	}
 	n, err := s.WIPCount()

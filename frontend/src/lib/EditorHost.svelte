@@ -57,8 +57,8 @@
   {#if kind === 'home'}
     <Home {savedState} {onState} {revision} onOpenDetail={onOpen} {onEnterFocus} {onChanged} {offerUndo} {onError} />
   {:else if kind === 'board'}
-    {#key `${boardScope?.listID ?? 0}:${boardScope?.parentID ?? 0}`}
-      <Board {savedState} {onState} {revision} listID={boardScope?.listID ?? 0} parentID={boardScope?.parentID ?? 0}
+    {#key `${boardScope?.listID ?? ""}:${boardScope?.parentID ?? ""}`}
+      <Board {savedState} {onState} {revision} listID={boardScope?.listID ?? ""} parentID={boardScope?.parentID ?? ""}
         title={boardScope?.title ?? t('nav.board')} {capacity} {onOpen} {onChanged} {onBack} {onBoard} {offerUndo} />
     {/key}
   {:else if kind === 'calendar'}

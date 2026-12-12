@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -125,7 +124,7 @@ func TestHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.InboxID == 0 || len(h.DueToday) != 1 || len(h.FocusTasks) != 1 ||
+	if h.InboxID == "" || len(h.DueToday) != 1 || len(h.FocusTasks) != 1 ||
 		h.LastOpened == nil || h.LastOpened.ID != tk.ID {
 		t.Fatalf("home = %+v", h)
 	}
@@ -191,12 +190,12 @@ func TestFocusTaskPersistence(t *testing.T) {
 	}
 	id, _ := s.FocusTaskID()
 	if id != tk.ID {
-		t.Fatalf("focus id = %d", id)
+		t.Fatalf("focus id = %q", id)
 	}
-	s.SetFocusTaskID(0)
+	s.SetFocusTaskID("")
 	id, _ = s.FocusTaskID()
-	if id != 0 {
-		t.Fatalf("cleared focus id = %d", id)
+	if id != "" {
+		t.Fatalf("cleared focus id = %q", id)
 	}
 }
 
@@ -207,7 +206,7 @@ func TestHomeDashboardComponents(t *testing.T) {
 	l := mustList(t, s, "L")
 	task := mustTask(t, s, l.ID, nil, "wip task")
 	ms := mustMilestones(t, s)
-	var wipID, doneID int64
+	var wipID, doneID string
 	for _, m := range ms {
 		if m.IsWip {
 			wipID = m.ID
@@ -298,7 +297,7 @@ func TestFocusSessionLifecycle(t *testing.T) {
 	}
 
 	// Exiting focus closes the open session.
-	if err := s.SetFocusTaskID(0); err != nil {
+	if err := s.SetFocusTaskID(""); err != nil {
 		t.Fatal(err)
 	}
 	ss, _ = s.focusSessions()
@@ -313,7 +312,7 @@ func TestFocusSessionHeartbeatReopens(t *testing.T) {
 	l := mustList(t, s, "L")
 	a := mustTask(t, s, l.ID, nil, "A").ID
 	// Simulate an upgrade state: focus task set but no session row.
-	if err := s.SetSetting("focus_task_id", fmt.Sprintf("%d", a)); err != nil {
+	if err := s.SetSetting("focus_task_id", a); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.FocusHeartbeat(); err != nil {

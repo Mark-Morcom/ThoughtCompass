@@ -48,18 +48,18 @@ function validState(experience, state) {
     // Per-frame component state, keyed by kind:listID:parentID. Bounded so a
     // corrupt or runaway payload can never bloat the session record.
     if (state.detail !== undefined && state.detail !== null
-      && (!Number.isSafeInteger(state.detail) || state.detail <= 0)) return false
+      && typeof state.detail !== 'string') return false
     // Unfinished detail-panel draft — same shape Studio keeps in workspace
     // sessions, bounded so the payload stays small.
     if (state.detailDraft !== undefined && state.detailDraft !== null) {
       const d = state.detailDraft
-      if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isSafeInteger(d.taskId)) return false
+      if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.taskId !== 'string') return false
       if (JSON.stringify(d).length > 8192) return false
     }
     if (state.frames !== undefined) {
       if (!state.frames || typeof state.frames !== 'object' || Array.isArray(state.frames)) return false
       const keys = Object.keys(state.frames)
-      if (keys.length > 16 || !keys.every(k => /^[a-z][a-z0-9]{0,39}(:\d+){0,2}$/.test(k))) return false
+      if (keys.length > 16 || !keys.every(k => /^[a-z][a-z0-9]{0,39}(:[0-9a-f-]{0,36}){0,2}$/.test(k))) return false
       if (!Object.values(state.frames).every(v => v && typeof v === 'object' && !Array.isArray(v))) return false
       if (JSON.stringify(state.frames).length > 32768) return false
     }

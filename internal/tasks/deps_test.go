@@ -180,7 +180,7 @@ func TestActivityEventLog(t *testing.T) {
 	l := mustList(t, s, "L")
 	task := mustTask(t, s, l.ID, nil, "watched")
 	ms := mustMilestones(t, s)
-	var wipID int64
+	var wipID string
 	for _, m := range ms {
 		if m.IsWip {
 			wipID = m.ID

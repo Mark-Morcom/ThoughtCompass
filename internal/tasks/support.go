@@ -1,9 +1,9 @@
 package tasks
 
 import (
+	"thoughtcompass/internal/db"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 )
@@ -58,7 +58,7 @@ func (s *Service) SetCapacity(v string) error {
 }
 
 // SetFocus marks/unmarks a task as chosen for today's attention.
-func (s *Service) SetFocus(id int64, on bool) error {
+func (s *Service) SetFocus(id string, on bool) error {
 	v := 0
 	if on {
 		v = 1
@@ -79,7 +79,7 @@ func (s *Service) FocusTasks() ([]Task, error) {
 	rows, err := s.readQuery(s.ctx(), `
 SELECT `+taskCols+` FROM tasks t
 WHERE t.deleted_at IS NULL AND t.completed_at IS NULL AND t.is_focus=1
-ORDER BY t.sort_order, t.id`)
+ORDER BY t.sort_order, t.rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ ORDER BY t.sort_order, t.id`)
 
 // Opened records that the user viewed a task (drives "continue where you
 // left off").
-func (s *Service) Opened(id int64) error {
+func (s *Service) Opened(id string) error {
 	_, err := s.db.DB().ExecContext(s.ctx(),
 		`UPDATE tasks SET last_opened_at=? WHERE id=? AND deleted_at IS NULL`, now(), id)
 	return err
@@ -110,7 +110,7 @@ func (s *Service) LastOpened() (*Task, error) {
 	row := s.readRow(s.ctx(), `
 SELECT `+taskCols+` FROM tasks t
 WHERE t.deleted_at IS NULL AND t.completed_at IS NULL AND t.last_opened_at IS NOT NULL
-ORDER BY t.last_opened_at DESC, t.id DESC LIMIT 1`)
+ORDER BY t.last_opened_at DESC, t.rowid DESC LIMIT 1`)
 	t, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -122,20 +122,15 @@ ORDER BY t.last_opened_at DESC, t.id DESC LIMIT 1`)
 }
 
 // FocusTaskID / SetFocusTaskID persist the current Focus Mode task.
-func (s *Service) FocusTaskID() (int64, error) {
+func (s *Service) FocusTaskID() (string, error) {
 	v, err := s.Setting("focus_task_id")
-	if err != nil || v == "" {
-		return 0, err
-	}
-	var id int64
-	_, err = fmt.Sscanf(v, "%d", &id)
 	if err != nil {
-		return 0, nil
+		return "", err
 	}
-	return id, nil
+	return v, nil
 }
 
-func (s *Service) SetFocusTaskID(id int64) error {
+func (s *Service) SetFocusTaskID(id string) error {
 	// Focus sessions: the focused task changing — including clearing to
 	// zero on exit — is exactly the session boundary. Close whatever
 	// session is open, then open a fresh one for the new task. Re-setting
@@ -143,18 +138,18 @@ func (s *Service) SetFocusTaskID(id int64) error {
 	if err := s.closeFocusSession(id); err != nil {
 		return err
 	}
-	if id == 0 {
+	if id == "" {
 		return s.SetSetting("focus_task_id", "")
 	}
 	if err := s.openFocusSession(id); err != nil {
 		return err
 	}
-	return s.SetSetting("focus_task_id", fmt.Sprintf("%d", id))
+	return s.SetSetting("focus_task_id", id)
 }
 
 // closeFocusSession ends the open session, if any, unless it already
 // belongs to the task focus is moving to.
-func (s *Service) closeFocusSession(nextTaskID int64) error {
+func (s *Service) closeFocusSession(nextTaskID string) error {
 	now := time.Now().Unix()
 	_, err := s.db.DB().ExecContext(s.ctx(), `UPDATE focus_sessions SET ended_at=?
 		WHERE ended_at=0 AND task_id<>?`, now, nextTaskID)
@@ -162,7 +157,7 @@ func (s *Service) closeFocusSession(nextTaskID int64) error {
 }
 
 // openFocusSession starts a session for the task unless one is already open.
-func (s *Service) openFocusSession(id int64) error {
+func (s *Service) openFocusSession(id string) error {
 	var open int
 	err := s.db.DB().QueryRowContext(s.ctx(), `SELECT COUNT(1) FROM focus_sessions WHERE ended_at=0`).Scan(&open)
 	if err != nil {
@@ -172,7 +167,7 @@ func (s *Service) openFocusSession(id int64) error {
 		return nil
 	}
 	now := time.Now().Unix()
-	_, err = s.db.DB().ExecContext(s.ctx(), `INSERT INTO focus_sessions(task_id, started_at, last_beat) VALUES(?,?,?)`, id, now, now)
+	_, err = s.db.DB().ExecContext(s.ctx(), `INSERT INTO focus_sessions(id, task_id, started_at, last_beat) VALUES(?,?,?,?)`, db.NewUUID(), id, now, now)
 	return err
 }
 
@@ -189,7 +184,7 @@ func (s *Service) FocusHeartbeat() error {
 	// across an upgrade) — reopen so recording degrades gracefully.
 	if n, _ := res.RowsAffected(); n == 0 {
 		id, _ := s.FocusTaskID()
-		if id != 0 {
+		if id != "" {
 			return s.openFocusSession(id)
 		}
 	}
@@ -199,13 +194,13 @@ func (s *Service) FocusHeartbeat() error {
 // FocusSessions returns every recorded session for the given tasks,
 // oldest first. Open sessions are interpreted as ending at their last
 // heartbeat — never stretched to now.
-func (s *Service) focusSessions() (map[int64][]FocusSession, error) {
+func (s *Service) focusSessions() (map[string][]FocusSession, error) {
 	rows, err := s.readQuery(s.ctx(), `SELECT id, task_id, started_at, last_beat, ended_at FROM focus_sessions ORDER BY task_id, started_at`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64][]FocusSession{}
+	out := map[string][]FocusSession{}
 	for rows.Next() {
 		var fs FocusSession
 		if err := rows.Scan(&fs.ID, &fs.TaskID, &fs.StartedAt, &fs.LastBeat, &fs.EndedAt); err != nil {
@@ -224,9 +219,9 @@ type HomeData struct {
 	DueToday    []Task `json:"dueToday"`
 	Overdue     []Task `json:"overdue"`
 	Upcoming    []Task `json:"upcoming"`
-	InboxID     int64  `json:"inboxId"`
+	InboxID     string `json:"inboxId"`
 	Capacity    string `json:"capacity"`
-	FocusTaskID int64  `json:"focusTaskId"`
+	FocusTaskID string `json:"focusTaskId"`
 	// Optional dashboard components (presentation-only; features are
 	// unaffected by whether these sections are displayed).
 	InProgress []Task           `json:"inProgress"`
@@ -326,7 +321,7 @@ func (s *Service) boardStrip() ([]MilestoneCount, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts := map[int64]int{}
+	counts := map[string]int{}
 	rows, err := s.readQuery(s.ctx(), `
 SELECT milestone_id, COUNT(*) FROM tasks
 WHERE deleted_at IS NULL AND completed_at IS NULL GROUP BY milestone_id`)
@@ -334,7 +329,7 @@ WHERE deleted_at IS NULL AND completed_at IS NULL GROUP BY milestone_id`)
 		return nil, err
 	}
 	for rows.Next() {
-		var id int64
+		var id string
 		var n int
 		if err := rows.Scan(&id, &n); err != nil {
 			rows.Close()
@@ -420,21 +415,21 @@ ORDER BY date(t.due_date), t.sort_order LIMIT 50`, today, week)
 }
 
 // inboxID returns the id of the capture inbox list, creating it lazily.
-func (s *Service) inboxID() (int64, error) {
+func (s *Service) inboxID() (string, error) {
 	if s.environmentID != "" {
 		id, _, err := s.captureDestination()
 		if errors.Is(err, ErrScopeDestination) {
-			return 0, nil
+			return "", nil
 		}
 		return id, err
 	}
-	var id int64
+	var id string
 	err := s.readRow(s.ctx(),
 		`SELECT id FROM lists WHERE name='Inbox' AND deleted_at IS NULL LIMIT 1`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		l, err := s.CreateList("Inbox", "Captured tasks — organise when ready.")
 		if err != nil {
-			return 0, err
+			return "", err
 		}
 		return l.ID, nil
 	}
@@ -458,7 +453,7 @@ func (s *Service) QuickCapture(text string) (Task, error) {
 }
 
 // RestoreDeleted undeletes a task and its whole subtree (undo for delete).
-func (s *Service) RestoreDeleted(id int64) error {
+func (s *Service) RestoreDeleted(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(s.ctx(), `
 WITH RECURSIVE sub(sid) AS (
@@ -480,7 +475,7 @@ WHERE id IN (SELECT sid FROM sub) AND deleted_at IS NOT NULL`, id, now())
 
 // PostponeTask moves the due date forward by days. If the task is overdue or
 // has no date, it is moved to today+days; a stored time-of-day is preserved.
-func (s *Service) PostponeTask(id int64, days int) error {
+func (s *Service) PostponeTask(id string, days int) error {
 	if days < 1 {
 		return errors.New("days must be >= 1")
 	}
@@ -505,7 +500,7 @@ func (s *Service) PostponeTask(id int64, days int) error {
 }
 
 // Breakdown creates multiple ordered subtasks under a parent in one shot.
-func (s *Service) Breakdown(parentID int64, steps []string) ([]Task, error) {
+func (s *Service) Breakdown(parentID string, steps []string) ([]Task, error) {
 	parent, err := s.taskByID(s.ctx(), s.db.DB(), parentID)
 	if err != nil {
 		return nil, err

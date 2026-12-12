@@ -10,7 +10,7 @@ type AssistantItem struct {
 	Kind    string `json:"kind"`  // today | continue | wip | overdue | upcoming | events | calm
 	Count   int    `json:"count"` // number of tasks/events the item refers to
 	Minutes int    `json:"minutes,omitempty"` // committed minutes, events kind only
-	TaskID  int64  `json:"taskId,omitempty"`
+	TaskID  string `json:"taskId,omitempty"`
 }
 
 type AssistantData struct {

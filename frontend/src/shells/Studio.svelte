@@ -280,11 +280,11 @@
     if (main) { main.scrollTop = context.scrollTop || 0; main.scrollLeft = context.scrollLeft || 0 }
     return true
   }
-  async function openEditor(kind, listID = 0, scope = null) {
+  async function openEditor(kind, listID = '', scope = null) {
     const mode = kind === 'activity' ? 'activity' : 'planned'
     if (kind === 'activity') kind = 'gantt'
     const existing = editors.filter(e => e.kind === kind && e.listID === listID && (kind !== 'gantt' || e.mode === mode)
-      && (kind !== 'board' || ((e.context.boardScope?.listID ?? 0) === (scope?.listID ?? 0) && (e.context.boardScope?.parentID ?? 0) === (scope?.parentID ?? 0))))
+      && (kind !== 'board' || ((e.context.boardScope?.listID ?? "") === (scope?.listID ?? "") && (e.context.boardScope?.parentID ?? "") === (scope?.parentID ?? ""))))
       .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))[0]
     if (existing?.id === activeId) { refreshKey++; return true }  // explicit navigation always refreshes data
     if (!await prepareNavigation()) return false
@@ -320,7 +320,7 @@
 
   async function openDetail(id) {
     if (inspector && !await inspector.prepareToLeave()) return
-    if (Number.isSafeInteger(id) && id > 0) detailID = id
+    if (typeof id === 'string' && id) detailID = id
   }
   async function closeDetail() {
     if (inspector && !await inspector.prepareToLeave()) return false
@@ -455,7 +455,7 @@
       const previous = environmentId === 'everything' ? appSettings.last_view : 'home'
       const l = lists.find(x => String(x.id) === appSettings.last_list)
       const kind = previous === 'list' && l ? 'list' : ['home', 'dashboard', 'all', 'today', 'completed', 'search', 'settings', 'board', 'calendar', 'gantt'].includes(previous) ? previous : 'home'
-      const editor = newEditor(kind, kind === 'list' ? l.id : 0)
+      const editor = newEditor(kind, kind === 'list' ? l.id : '')
       editors = [editor]
       activeId = editor.id
       await activateEditor(editor.id, true, loadData) // activateEditor() also loads the view's data
@@ -697,7 +697,7 @@
       <Sidebar {view} {lists} {selectedListID} {activity} width={sidebarWidth}
         onNavigate={navigate} onSelectList={selectList} onListsChanged={refresh}
         onClose={toggleSidebar} onResize={(width) => sidebarWidth = width}
-        onSelectBoard={(l) => openEditor('board', 0, { listID: l.id, title: l.name })} />
+        onSelectBoard={(l) => openEditor('board', '', { listID: l.id, title: l.name })} />
     </div>
   {/if}
   <div class="workspace-column">
@@ -738,7 +738,7 @@
       onBoard={(id, name, listID) => {
         const scope = id ? { parentID: id, title: name } : { listID, title: name }
         if (view === 'board') openBoard(scope)
-        else openEditor('board', 0, scope)
+        else openEditor('board', '', scope)
       }}>
     {#if view === 'dashboard'}
       <h1>{tr('nav.lists')}</h1>
@@ -956,7 +956,7 @@
     <DetailPanel savedDraft={activeEditor.context.inspector} onDraft={(draft) => activeEditor.context.inspector = draft}
       bind:this={inspector} taskId={detailID} {lists}
       onClose={closeDetail} onNavigate={panelNavigate} onChanged={refresh} {offerUndo}
-      onBoard={async (id, name) => { if (await closeDetail()) await openEditor('board', 0, { parentID: id, title: name }) }} />
+      onBoard={async (id, name) => { if (await closeDetail()) await openEditor('board', '', { parentID: id, title: name }) }} />
     {/key}
   {/if}
 

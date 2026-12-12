@@ -55,14 +55,13 @@ func (s *Service) CreateList(name, description string) (List, error) {
 	}
 	var l List
 	err := s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(s.ctx(), `
-INSERT INTO lists(name, description, sort_order, created_at, updated_at)
-VALUES(?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM lists WHERE deleted_at IS NULL),0), ?, ?)`,
-			name, description, now(), now())
-		if err != nil {
+		l.ID = db.NewUUID()
+		if _, err := tx.ExecContext(s.ctx(), `
+INSERT INTO lists(id, name, description, sort_order, created_at, updated_at)
+VALUES(?, ?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM lists WHERE deleted_at IS NULL),0), ?, ?)`,
+			l.ID, name, description, now(), now()); err != nil {
 			return err
 		}
-		l.ID, _ = res.LastInsertId()
 		if s.environmentID != "" {
 			if _, err := tx.ExecContext(s.ctx(), `INSERT IGNORE INTO workspace_lists(workspace_id,list_id) VALUES(?,?)`, s.environmentID, l.ID); err != nil {
 				return err
@@ -75,7 +74,7 @@ VALUES(?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM lists WHERE deleted_at IS N
 	return l, err
 }
 
-func (s *Service) RenameList(id int64, name string) error {
+func (s *Service) RenameList(id string, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return errors.New("list name is required")
@@ -91,7 +90,7 @@ func (s *Service) RenameList(id int64, name string) error {
 	return nil
 }
 
-func (s *Service) UpdateListDescription(id int64, description string) error {
+func (s *Service) UpdateListDescription(id string, description string) error {
 	res, err := s.db.DB().ExecContext(s.ctx(),
 		`UPDATE lists SET description=?, updated_at=? WHERE id=? AND deleted_at IS NULL`, description, now(), id)
 	if err != nil {
@@ -104,7 +103,7 @@ func (s *Service) UpdateListDescription(id int64, description string) error {
 }
 
 // DeleteList soft-deletes a list and all its tasks.
-func (s *Service) DeleteList(id int64) error {
+func (s *Service) DeleteList(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(s.ctx(),
 			`UPDATE lists SET deleted_at=? WHERE id=? AND deleted_at IS NULL`, now(), id)
@@ -123,7 +122,7 @@ func (s *Service) DeleteList(id int64) error {
 
 // ReorderLists persists a new sidebar ordering. ids must be the full set of
 // active list ids.
-func (s *Service) ReorderLists(ids []int64) error {
+func (s *Service) ReorderLists(ids []string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		for i, id := range ids {
 			if _, err := tx.ExecContext(s.ctx(),
@@ -140,7 +139,7 @@ func (s *Service) ReorderLists(ids []int64) error {
 
 func (s *Service) taskByID(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, id int64) (Task, error) {
+}, id string) (Task, error) {
 	t, err := scanTask(q.QueryRowContext(ctx,
 		`SELECT `+taskCols+` FROM tasks t WHERE t.id=? AND t.deleted_at IS NULL`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -149,12 +148,12 @@ func (s *Service) taskByID(ctx context.Context, q interface {
 	return t, err
 }
 
-func (s *Service) GetTask(id int64) (Task, error) {
+func (s *Service) GetTask(id string) (Task, error) {
 	return s.taskByID(s.ctx(), s.db.DB(), id)
 }
 
 // TasksIn returns active tasks for a list under parentID (nil = top level).
-func (s *Service) TasksIn(listID int64, parentID *int64) ([]Task, error) {
+func (s *Service) TasksIn(listID string, parentID *string) ([]Task, error) {
 	var rows *sql.Rows
 	var err error
 	base := `SELECT ` + taskCols + `,
@@ -162,9 +161,9 @@ func (s *Service) TasksIn(listID int64, parentID *int64) ([]Task, error) {
 	(SELECT COUNT(*) FROM tasks c WHERE c.parent_id=t.id AND c.deleted_at IS NULL AND c.completed_at IS NOT NULL)
 	FROM tasks t WHERE t.list_id=? AND t.deleted_at IS NULL AND t.completed_at IS NULL`
 	if parentID == nil {
-		rows, err = s.readQuery(s.ctx(), base+` AND t.parent_id IS NULL ORDER BY t.sort_order, t.id`, listID)
+		rows, err = s.readQuery(s.ctx(), base+` AND t.parent_id IS NULL ORDER BY t.sort_order, t.rowid`, listID)
 	} else {
-		rows, err = s.readQuery(s.ctx(), base+` AND t.parent_id=? ORDER BY t.sort_order, t.id`, listID, *parentID)
+		rows, err = s.readQuery(s.ctx(), base+` AND t.parent_id=? ORDER BY t.sort_order, t.rowid`, listID, *parentID)
 	}
 	if err != nil {
 		return nil, err
@@ -187,7 +186,7 @@ func (s *Service) AllTasks() ([]Task, error) {
 	rows, err := s.readQuery(s.ctx(), `
 SELECT `+taskCols+` FROM tasks t
 WHERE t.deleted_at IS NULL AND t.completed_at IS NULL
-ORDER BY t.list_id, t.sort_order, t.id`)
+ORDER BY t.list_id, t.sort_order, t.rowid`)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +229,7 @@ ORDER BY t.completed_at DESC`)
 	return out, rows.Err()
 }
 
-func (s *Service) Detail(id int64) (TaskDetail, error) {
+func (s *Service) Detail(id string) (TaskDetail, error) {
 	var d TaskDetail
 	var err error
 	s.Opened(id) // continuity: record that this task was viewed
@@ -257,7 +256,7 @@ func (s *Service) Detail(id int64) (TaskDetail, error) {
 	// children: split by completion
 	rows, err := s.readQuery(s.ctx(),
 		`SELECT `+taskCols+` FROM tasks t WHERE t.parent_id=? AND t.deleted_at IS NULL
-		 ORDER BY t.sort_order, t.id`, id)
+		 ORDER BY t.sort_order, t.rowid`, id)
 	if err != nil {
 		return d, err
 	}
@@ -337,7 +336,8 @@ ORDER BY t.completed_at IS NOT NULL, t.updated_at DESC LIMIT 200`, q, q)
 	}
 	for rows.Next() {
 		var t Task
-		var parent, completed, lastOpened sql.NullInt64
+		var parent sql.NullString
+			var completed, lastOpened sql.NullInt64
 		var due, start, finish sql.NullString
 		var focus, milestone int
 		var lname string
@@ -346,7 +346,7 @@ ORDER BY t.completed_at IS NOT NULL, t.updated_at DESC LIMIT 200`, q, q)
 			&focus, &lastOpened, &t.MilestoneID, &start, &finish, &milestone, &lname); err != nil {
 			return nil, err
 		}
-		t.ParentID, t.DueDate, t.CompletedAt = ns(parent), nsStr(due), ns(completed)
+		t.ParentID, t.DueDate, t.CompletedAt = nsStr(parent), nsStr(due), ns(completed)
 		t.StartDate, t.FinishDate = nsStr(start), nsStr(finish)
 		t.LastOpenedAt = ns(lastOpened)
 		t.IsFocus = focus != 0
@@ -375,7 +375,7 @@ ORDER BY t.completed_at IS NOT NULL, t.updated_at DESC LIMIT 200`, q, q)
 
 // CreateTask inserts a task at the end of its siblings. If parentID points to
 // a completed task, the parent chain is reopened (spec rule 6).
-func (s *Service) CreateTask(listID int64, parentID *int64, title string) (Task, error) {
+func (s *Service) CreateTask(listID string, parentID *string, title string) (Task, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return Task{}, ErrTitleRequired
@@ -403,15 +403,21 @@ func (s *Service) CreateTask(listID int64, parentID *int64, title string) (Task,
 			siblingScope = `parent_id=?`
 			args = []any{*parentID}
 		}
-		res, err := tx.ExecContext(s.ctx(), `
-INSERT INTO tasks(list_id, parent_id, title, due_date, sort_order, created_at, updated_at)
-VALUES(?, ?, ?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM tasks WHERE `+siblingScope+
-			` AND deleted_at IS NULL),0), ?, ?)`,
-			append([]any{listID, ni(parentID), title, parsedDue}, append(args, now(), now())...)...)
+		// New tasks land in the first milestone column. With UUID identity
+		// there is no schema-level constant default the way integer id 1
+		// used to provide, so resolve it here.
+		firstMilestone, err := s.firstMilestoneID(s.ctx(), tx)
 		if err != nil {
 			return err
 		}
-		t.ID, _ = res.LastInsertId()
+		t.ID = db.NewUUID()
+		if _, err := tx.ExecContext(s.ctx(), `
+INSERT INTO tasks(id, list_id, parent_id, title, due_date, sort_order, created_at, updated_at, milestone_id)
+VALUES(?, ?, ?, ?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM tasks WHERE `+siblingScope+
+			` AND deleted_at IS NULL),0), ?, ?, ?)`,
+			append([]any{t.ID, listID, nstr(parentID), title, parsedDue}, append(args, now(), now(), firstMilestone)...)...); err != nil {
+			return err
+		}
 		if err := logEventTx(s.ctx(), tx, t.ID, "created", ""); err != nil {
 			return err
 		}
@@ -421,7 +427,7 @@ VALUES(?, ?, ?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM tasks WHERE `+sibling
 			if err != nil {
 				return err
 			}
-			var toReopen []int64
+			var toReopen []string
 			for _, a := range ancs {
 				var c sql.NullInt64
 				if err := tx.QueryRowContext(s.ctx(), `SELECT completed_at FROM tasks WHERE id=?`, a).Scan(&c); err != nil {
@@ -450,7 +456,7 @@ VALUES(?, ?, ?, ?, COALESCE((SELECT MAX(sort_order)+1 FROM tasks WHERE `+sibling
 	return t, err
 }
 
-func (s *Service) UpdateTask(id int64, title, description string, dueDate *string, priority Priority) error {
+func (s *Service) UpdateTask(id string, title, description string, dueDate *string, priority Priority) error {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return ErrTitleRequired
@@ -483,7 +489,7 @@ func (s *Service) UpdateTask(id int64, title, description string, dueDate *strin
 
 // CompleteTask completes a leaf or a task whose children are all complete,
 // then cascades completion up through eligible ancestors (rules 1–4).
-func (s *Service) CompleteTask(id int64) error {
+func (s *Service) CompleteTask(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		return s.completeTx(s.ctx(), tx, id)
 	})
@@ -492,7 +498,7 @@ func (s *Service) CompleteTask(id int64) error {
 // completeTx completes a task inside an existing transaction. Also moves it
 // (and any cascade-completed ancestors) to the Done milestone so Kanban
 // boards stay consistent with the completion engine.
-func (s *Service) completeTx(ctx context.Context, tx *sql.Tx, id int64) error {
+func (s *Service) completeTx(ctx context.Context, tx *sql.Tx, id string) error {
 	t, err := s.taskByID(ctx, tx, id)
 	if err != nil {
 		return err
@@ -528,7 +534,7 @@ func (s *Service) completeTx(ctx context.Context, tx *sql.Tx, id int64) error {
 
 // ReopenTask reopens a completed task and clears completion on every
 // completed ancestor (rule 5).
-func (s *Service) ReopenTask(id int64) error {
+func (s *Service) ReopenTask(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		t, err := s.taskByID(s.ctx(), tx, id)
 		if err != nil {
@@ -548,7 +554,7 @@ func (s *Service) ReopenTask(id int64) error {
 		if err != nil {
 			return err
 		}
-		var toReopen []int64
+		var toReopen []string
 		for _, a := range ancs {
 			var c sql.NullInt64
 			if err := tx.QueryRowContext(s.ctx(), `SELECT completed_at FROM tasks WHERE id=?`, a).Scan(&c); err != nil {
@@ -568,7 +574,7 @@ func (s *Service) ReopenTask(id int64) error {
 
 // DeleteTask soft-deletes a task and its whole subtree. Completing ancestors
 // afterwards is safe: a deleted child no longer counts as incomplete.
-func (s *Service) DeleteTask(id int64) error {
+func (s *Service) DeleteTask(id string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		if _, err := s.taskByID(s.ctx(), tx, id); err != nil {
 			return err
@@ -577,7 +583,7 @@ func (s *Service) DeleteTask(id int64) error {
 		if err != nil {
 			return err
 		}
-		ids = append([]int64{id}, ids...)
+		ids = append([]string{id}, ids...)
 		// Open focus sessions on deleted tasks (or their descendants) end
 		// here — never orphaned rows claiming attention that no longer exists.
 		for _, tid := range ids {
@@ -602,7 +608,7 @@ func (s *Service) DeleteTask(id int64) error {
 // whole subtree is re-assigned. Circular moves are rejected. If the new
 // parent is completed, its chain reopens; the moved task's old ancestors are
 // re-evaluated for completion.
-func (s *Service) MoveTask(id int64, targetListID int64, targetParentID *int64, index int) error {
+func (s *Service) MoveTask(id string, targetListID string, targetParentID *string, index int) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		if _, err := s.taskByID(s.ctx(), tx, id); err != nil {
 			return err
@@ -646,7 +652,7 @@ func (s *Service) MoveTask(id int64, targetListID int64, targetParentID *int64, 
 		// Reparent. Compact siblings by placing at index via renumbering.
 		if _, err := tx.ExecContext(s.ctx(),
 			`UPDATE tasks SET parent_id=?, list_id=?, updated_at=? WHERE id=?`,
-			ni(targetParentID), targetListID, now(), id); err != nil {
+			nstr(targetParentID), targetListID, now(), id); err != nil {
 			return err
 		}
 		// Subtree list consistency.
@@ -671,7 +677,7 @@ func (s *Service) MoveTask(id int64, targetListID int64, targetParentID *int64, 
 				if err != nil {
 					return err
 				}
-				var toReopen []int64
+				var toReopen []string
 				for _, a := range ancs {
 					var c sql.NullInt64
 					if err := tx.QueryRowContext(s.ctx(), `SELECT completed_at FROM tasks WHERE id=?`, a).Scan(&c); err != nil {
@@ -718,7 +724,7 @@ func (s *Service) MoveTask(id int64, targetListID int64, targetParentID *int64, 
 
 // ReorderTasks persists a manual ordering for the children of parentID
 // (nil = top level of listID). ids must be the full current sibling set.
-func (s *Service) ReorderTasks(listID int64, parentID *int64, ids []int64) error {
+func (s *Service) ReorderTasks(listID string, parentID *string, ids []string) error {
 	return s.db.Tx(s.ctx(), func(tx *sql.Tx) error {
 		for i, id := range ids {
 			var res sql.Result
@@ -736,7 +742,7 @@ func (s *Service) ReorderTasks(listID int64, parentID *int64, ids []int64) error
 				return err
 			}
 			if n, _ := res.RowsAffected(); n == 0 {
-				return fmt.Errorf("task %d is not a sibling in this scope", id)
+				return fmt.Errorf("task %s is not a sibling in this scope", id)
 			}
 		}
 		return nil
@@ -744,22 +750,22 @@ func (s *Service) ReorderTasks(listID int64, parentID *int64, ids []int64) error
 }
 
 // insertAtTx renumbers the sibling scope so task id sits at index.
-func insertAtTx(ctx context.Context, tx *sql.Tx, listID int64, parentID *int64, id int64, index int) error {
+func insertAtTx(ctx context.Context, tx *sql.Tx, listID string, parentID *string, id string, index int) error {
 	var rows *sql.Rows
 	var err error
 	if parentID == nil {
 		rows, err = tx.QueryContext(ctx,
-			`SELECT id FROM tasks WHERE list_id=? AND parent_id IS NULL AND deleted_at IS NULL ORDER BY sort_order, id`, listID)
+			`SELECT id FROM tasks WHERE list_id=? AND parent_id IS NULL AND deleted_at IS NULL ORDER BY sort_order, rowid`, listID)
 	} else {
 		rows, err = tx.QueryContext(ctx,
-			`SELECT id FROM tasks WHERE list_id=? AND parent_id=? AND deleted_at IS NULL ORDER BY sort_order, id`, listID, *parentID)
+			`SELECT id FROM tasks WHERE list_id=? AND parent_id=? AND deleted_at IS NULL ORDER BY sort_order, rowid`, listID, *parentID)
 	}
 	if err != nil {
 		return err
 	}
-	var sibs []int64
+	var sibs []string
 	for rows.Next() {
-		var s int64
+		var s string
 		if err := rows.Scan(&s); err != nil {
 			rows.Close()
 			return err
@@ -780,7 +786,7 @@ func insertAtTx(ctx context.Context, tx *sql.Tx, listID int64, parentID *int64, 
 	if index > len(out) {
 		index = len(out)
 	}
-	out = append(out[:index], append([]int64{id}, out[index:]...)...)
+	out = append(out[:index], append([]string{id}, out[index:]...)...)
 	for i, s := range out {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE tasks SET sort_order=?, updated_at=? WHERE id=?`, i, now(), s); err != nil {

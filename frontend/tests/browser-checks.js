@@ -545,7 +545,7 @@ export async function runChecks() {
       const scoped = await waitFor(() => foundationMock.environments.find(env => env.name === 'Scoped work'))
       await waitFor(() => foundationMock.activeEnvironment === scoped.id && !document.querySelector('.app').inert)
       // Scope: only the subtree rooted at task #1, capture lands under it
-      foundationMock.saveScope(scoped.id, 'selected', [], [1], 0, 1, 0)
+      foundationMock.saveScope(scoped.id, 'selected', [], ['11111111-1111-4111-a111-111111111111'], '', '11111111-1111-4111-a111-111111111111', 0)
       await navigate('All tasks', '.tasklist')
       await waitFor(() => document.querySelectorAll('.tasklist .title').length >= 1)
       const titles = [...document.querySelectorAll('.tasklist .title')].map(n => n.textContent.trim())
@@ -558,11 +558,11 @@ export async function runChecks() {
       document.querySelector('.capture .ghost')?.click()
       await pause(); await pause()
       const captured = foundationMock.tasks.find(t => t.title === 'Scoped capture item')
-      assert(captured && captured.parentId === 1, 'Capture did not land under the scope destination: ' + JSON.stringify(captured))
+      assert(captured && captured.parentId === '11111111-1111-4111-a111-111111111111', 'Capture did not land under the scope destination: ' + JSON.stringify(captured))
       assert(foundationMock.scopes[scoped.id].listIDs.length === 0, 'Capture changed scope membership')
       // Out-of-scope task is unreachable even by direct ID
       let detailErr = false
-      try { await foundationMock.api.Detail(scoped.id, 999) } catch { detailErr = true }
+      try { await foundationMock.api.Detail(scoped.id, '00000000-0000-4000-a000-000000000000') } catch { detailErr = true }
       assert(detailErr, 'Out-of-scope Detail did not error')
       // Back to Everything: all tasks visible again
       await chooseEnvironment('everything')
@@ -876,7 +876,7 @@ export async function runChecks() {
         const mock = frame.contentWindow.foundationMock
         const pause2 = (ms) => new Promise(r => setTimeout(r, ms))
         // Move the task into the recorded column and complete a short focus session.
-        mock.tasks[0].milestoneId = 2
+        mock.tasks[0].milestoneId = '00000000-0000-4000-a000-000000000002'
         const focusBtn = await waitFor(() => [...doc.querySelectorAll('button')].find(b => b.textContent.trim() === 'Focus'))
         focusBtn.click()
         await waitFor(() => doc.querySelector('.focus'))
@@ -995,8 +995,8 @@ export async function runChecks() {
       const todayISO = new Date().toISOString().slice(0, 10)
       const nowSec = Math.floor(Date.now() / 1000)
       foundationMock.events.push(
-        { id: 901, environmentId: 'everything', title: 'Dentist', notes: '', day: todayISO, endDay: null, startMin: 840, endMin: 900, recurrence: '', until: null, createdAt: nowSec, updatedAt: nowSec },
-        { id: 902, environmentId: 'everything', title: 'Standup', notes: '', day: todayISO, endDay: null, startMin: null, endMin: null, recurrence: 'daily', until: null, createdAt: nowSec, updatedAt: nowSec },
+        { id: "evt-901", environmentId: 'everything', title: 'Dentist', notes: '', day: todayISO, endDay: null, startMin: 840, endMin: 900, recurrence: '', until: null, createdAt: nowSec, updatedAt: nowSec },
+        { id: "evt-902", environmentId: 'everything', title: 'Standup', notes: '', day: todayISO, endDay: null, startMin: null, endMin: null, recurrence: 'daily', until: null, createdAt: nowSec, updatedAt: nowSec },
       )
       await navigate('Calendar', '.cal')
       // Editor memory may hold any mode/cursor — be explicit about both.

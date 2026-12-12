@@ -43,7 +43,7 @@
   let editing = $state(false)
 
   const frame = $derived(stack[stack.length - 1] ?? null)
-  const frameKey = $derived(frame ? frame.kind + ':' + (frame.listID ?? 0) + ':' + (frame.parentID ?? 0) : '')
+  const frameKey = $derived(frame ? frame.kind + ':' + (frame.listID ?? '') + ':' + (frame.parentID ?? '') : '')
   function saveFrameState(s) {
     if (!frameKey) return
     frameStates = { ...frameStates, [frameKey]: s }
@@ -55,7 +55,7 @@
     // Frame state is only meaningful while its frame is on the stack — prune
     // the rest so the payload stays small. Frames are light navigation;
     // revisiting a popped frame starts fresh by design.
-    const keys = new Set(stack.map(f => f.kind + ':' + (f.listID ?? 0) + ':' + (f.parentID ?? 0)))
+    const keys = new Set(stack.map(f => f.kind + ':' + (f.listID ?? '') + ':' + (f.parentID ?? '')))
     const pruned = Object.fromEntries(Object.entries(frameStates).filter(([k]) => keys.has(k)))
     persist({ capture, stack, assistantCollapsed, frames: pruned, detail: detailID, detailDraft })
   })
@@ -100,7 +100,7 @@
   let inspector = $state(null)
   async function openDetail(id) {
     if (inspector && !await inspector.prepareToLeave()) return
-    if (Number.isSafeInteger(id) && id > 0) detailID = id
+    if (typeof id === 'string' && id) detailID = id
   }
   async function closeDetail() {
     if (inspector && !await inspector.prepareToLeave()) return false
@@ -407,9 +407,9 @@
 
   {:else}
     <!-- Feature frame — the one-level-deep working view -->
-    {#key frame.kind + ':' + (frame.listID ?? 0) + ':' + (frame.parentID ?? 0)}
+    {#key frame.kind + ':' + (frame.listID ?? '') + ':' + (frame.parentID ?? '')}
     {#if frame.kind === 'board'}
-      <Board savedState={frameStates[frameKey] ?? {}} onState={saveFrameState} revision={refreshKey} listID={frame.listID ?? 0} parentID={frame.parentID ?? 0}
+      <Board savedState={frameStates[frameKey] ?? {}} onState={saveFrameState} revision={refreshKey} listID={frame.listID ?? ''} parentID={frame.parentID ?? ''}
         title={frame.title ?? tr('nav.board')} {capacity} onOpen={openDetail} onChanged={refresh} onBack={back}
         onBoard={(id, name, listID) => openFeature('board', id ? { parentID: id, title: name } : { listID, title: name })} {offerUndo} />
     {:else if frame.kind === 'calendar'}

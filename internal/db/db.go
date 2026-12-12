@@ -22,6 +22,13 @@ type migration struct {
 	sql     string
 }
 
+// proceduralMigrations run Go code instead of static SQL — for migrations
+// that must generate values procedurally (UUID remapping cannot be expressed
+// as static SQL). The function receives a transaction with foreign-key
+// enforcement already disabled on the pinned connection; enforcement is
+// restored after commit.
+var proceduralMigrations = map[int]func(tx *sql.Tx) error{14: migrateUUIDIdentity}
+
 var migrations = []migration{
 	{1, "initial schema", `
 CREATE TABLE lists (
@@ -193,6 +200,7 @@ CREATE TABLE events (
 );
 CREATE INDEX idx_events_env ON events(environment_id, day) WHERE deleted_at IS NULL;
 `},
+	{14, "sync-ready uuid identity", ``},
 }
 
 // DB wraps the sql.DB and serialises operations that swap the connection
@@ -308,22 +316,48 @@ func (w *DB) migrate() error {
 		if m.version <= current {
 			continue
 		}
-		tx, err := d.Begin()
+		// Pin one connection: foreign-key enforcement is a per-connection
+		// setting and cannot change inside a transaction, so procedural
+		// migrations that rebuild tables need it disabled before Begin.
+		conn, err := d.Conn(context.Background())
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(m.sql); err != nil {
+		if _, isProcedural := proceduralMigrations[m.version]; isProcedural {
+			if _, err := conn.ExecContext(context.Background(), `PRAGMA foreign_keys=OFF`); err != nil {
+				conn.Close()
+				return err
+			}
+		}
+		tx, err := conn.BeginTx(context.Background(), nil)
+		if err != nil {
+			conn.Close()
+			return err
+		}
+		if fn, isProcedural := proceduralMigrations[m.version]; isProcedural {
+			err = fn(tx)
+		} else {
+			_, err = tx.Exec(m.sql)
+		}
+		if err != nil {
 			tx.Rollback()
+			conn.Close()
 			return fmt.Errorf("migration %d (%s): %w", m.version, m.name, err)
 		}
 		if _, err := tx.Exec(`INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)`,
 			m.version, m.name, time.Now().Unix()); err != nil {
 			tx.Rollback()
+			conn.Close()
 			return err
 		}
 		if err := tx.Commit(); err != nil {
+			conn.Close()
 			return err
 		}
+		if _, isProcedural := proceduralMigrations[m.version]; isProcedural {
+			conn.ExecContext(context.Background(), `PRAGMA foreign_keys=ON`)
+		}
+		conn.Close()
 	}
 	return nil
 }

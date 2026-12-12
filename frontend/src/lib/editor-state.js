@@ -2,7 +2,7 @@ import { parseShellSnapshot } from './shell-state.js'
 
 export const editorKinds = ['home', 'dashboard', 'list', 'all', 'today', 'completed', 'search', 'settings', 'board', 'calendar', 'gantt']
 let sequence = 0
-export function newEditor(kind, listID = 0, mode = 'planned') {
+export function newEditor(kind, listID = '', mode = 'planned') {
   return { id: globalThis.crypto?.randomUUID?.() ?? `editor-${Date.now()}-${++sequence}`, groupId: 'main', kind, listID, mode, context: {} }
 }
 function safeContext(value, depth = 0) {
@@ -23,7 +23,7 @@ function validViewState(context) {
   }
   if (!safeContext(context) || !strings(context, ['query', 'newListName']) || !booleans(context, ['addingList'])) return false
   for (const key of ['scrollTop', 'scrollLeft']) if (context[key] !== undefined && (typeof context[key] !== 'number' || Math.abs(context[key]) > 1e9)) return false
-  if (context.detailID != null && (!Number.isSafeInteger(context.detailID) || context.detailID <= 0)) return false
+  if (context.detailID != null && typeof context.detailID !== 'string') return false
   const calendar = context.calendar
   if (calendar && (!object(calendar) || !strings(calendar, ['newTitle']) || (calendar.mode !== undefined && !['month', 'week', 'day', 'agenda'].includes(calendar.mode))
     || (calendar.cursor !== undefined && !date(calendar.cursor)) || (calendar.addingDay != null && !date(calendar.addingDay)))) return false
@@ -33,13 +33,13 @@ function validViewState(context) {
   if (home && (!object(home) || !strings(home, ['capture']))) return false
   const board = context.board
   if (board && (!object(board) || !strings(board, ['newCol', 'newTask']) || !booleans(board, ['editing'])
-    || (board.addingCol != null && (!Number.isSafeInteger(board.addingCol) || board.addingCol <= 0))
+    || (board.addingCol != null && typeof board.addingCol !== 'string')
     || (board.columnDrafts !== undefined && (!object(board.columnDrafts) || Object.values(board.columnDrafts).some(value => typeof value !== 'string'))))) return false
   if (context.taskLists !== undefined && (!object(context.taskLists) || Object.values(context.taskLists).some(value => !object(value) || !strings(value, ['newTitle']) || !booleans(value, ['adding']) || (value.expanded !== undefined && !flags(value.expanded))))) return false
   const inspector = context.inspector
-  if (inspector && (!object(inspector) || !Number.isSafeInteger(inspector.taskId) || inspector.taskId <= 0 || ![0, 1, 2].includes(inspector.priority)
+  if (inspector && (!object(inspector) || typeof inspector.taskId !== 'string' || !inspector.taskId || ![0, 1, 2].includes(inspector.priority)
     || typeof inspector.dirty !== 'boolean' || !['title', 'description', 'dueDate', 'startDate', 'finishDate', 'newSub', 'stepsText'].every(key => typeof inspector[key] === 'string'))) return false
-  const scope = value => value == null || (object(value) && strings(value, ['title']) && ['listID', 'parentID'].every(key => value[key] === undefined || (Number.isSafeInteger(value[key]) && value[key] > 0)))
+  const scope = value => value == null || (object(value) && strings(value, ['title']) && ['listID', 'parentID'].every(key => value[key] === undefined || (typeof value[key] === 'string' && value[key])))
   return scope(context.boardScope) && (context.boardStack === undefined || (Array.isArray(context.boardStack) && context.boardStack.every(scope)))
 }
 export function parseEditorSession(payload) {
@@ -55,7 +55,7 @@ export function parseEditorSession(payload) {
   for (const editor of [...state.editors, ...state.closed]) {
     if (typeof editor?.id !== 'string' || !editor.id || editor.id.length > 100 || ids.has(editor.id) || editor.groupId !== 'main'
       || typeof editor.kind !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(editor.kind)
-      || !Number.isSafeInteger(editor.listID) || editor.listID < 0 || (editor.kind === 'list' && !editor.listID)
+      || typeof editor.listID !== 'string' || (editor.kind === 'list' && !editor.listID)
       || !['planned', 'activity'].includes(editor.mode) || !editor.context || Array.isArray(editor.context)
       || typeof editor.context !== 'object' || !validViewState(editor.context) || new TextEncoder().encode(JSON.stringify(editor.context)).length > 32768
       || (editor.lastUsed !== undefined && (!Number.isSafeInteger(editor.lastUsed) || editor.lastUsed < 0))) throw new Error('Invalid editor')

@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"thoughtcompass/internal/db"
 	"context"
 	"database/sql"
 	"errors"
@@ -22,7 +23,8 @@ const taskCols = `t.id, t.list_id, t.parent_id, t.title, t.description, t.due_da
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
-	var parent, completed, lastOpened sql.NullInt64
+	var parent sql.NullString
+	var completed, lastOpened sql.NullInt64
 	var due, start, finish sql.NullString
 	var focus, milestone int
 	err := row.Scan(&t.ID, &t.ListID, &parent, &t.Title, &t.Description, &due,
@@ -31,7 +33,7 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	if err != nil {
 		return t, err
 	}
-	t.ParentID = ns(parent)
+	t.ParentID = nsStr(parent)
 	t.DueDate = nsStr(due)
 	t.StartDate = nsStr(start)
 	t.FinishDate = nsStr(finish)
@@ -45,7 +47,8 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 // scanTaskAgg scans a taskCols row followed by child/completed-child counts.
 func scanTaskAgg(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
-	var parent, completed, lastOpened sql.NullInt64
+	var parent sql.NullString
+	var completed, lastOpened sql.NullInt64
 	var due, start, finish sql.NullString
 	var focus, milestone int
 	err := row.Scan(&t.ID, &t.ListID, &parent, &t.Title, &t.Description, &due,
@@ -55,7 +58,7 @@ func scanTaskAgg(row interface{ Scan(...any) error }) (Task, error) {
 	if err != nil {
 		return t, err
 	}
-	t.ParentID = ns(parent)
+	t.ParentID = nsStr(parent)
 	t.DueDate = nsStr(due)
 	t.StartDate = nsStr(start)
 	t.FinishDate = nsStr(finish)
@@ -71,7 +74,7 @@ func now() int64 { return time.Now().Unix() }
 // ancestors returns ancestor ids of task id, parent first, root last.
 func ancestorIDs(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, id int64) ([]int64, error) {
+}, id string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `
 WITH RECURSIVE anc(aid) AS (
     SELECT parent_id FROM tasks WHERE id = ?
@@ -84,9 +87,9 @@ SELECT aid FROM anc WHERE aid IS NOT NULL`, id)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []int64
+	var out []string
 	for rows.Next() {
-		var a int64
+		var a string
 		if err := rows.Scan(&a); err != nil {
 			return nil, err
 		}
@@ -98,7 +101,7 @@ SELECT aid FROM anc WHERE aid IS NOT NULL`, id)
 // descendantIDs returns all descendant ids of task id (not including id).
 func descendantIDs(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, id int64) ([]int64, error) {
+}, id string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `
 WITH RECURSIVE sub(sid) AS (
     SELECT id FROM tasks WHERE parent_id = ? AND deleted_at IS NULL
@@ -111,19 +114,19 @@ SELECT sid FROM sub`, id)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []int64
+	var out []string
 	for rows.Next() {
-		var s int64
-		if err := rows.Scan(&s); err != nil {
+		var x string
+		if err := rows.Scan(&x); err != nil {
 			return nil, err
 		}
-		out = append(out, s)
+		out = append(out, x)
 	}
 	return out, rows.Err()
 }
 
 // reopenChain clears completed_at on the given ids (no-op for empty).
-func reopenTx(ctx context.Context, tx *sql.Tx, ids []int64) error {
+func reopenTx(ctx context.Context, tx *sql.Tx, ids []string) error {
 	for _, id := range ids {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE tasks SET completed_at=NULL, updated_at=? WHERE id=?`, now(), id); err != nil {
@@ -138,17 +141,17 @@ func reopenTx(ctx context.Context, tx *sql.Tx, ids []int64) error {
 
 // logEventTx records a lifecycle event for the activity timeline. Failures
 // must not break the underlying operation's transaction.
-func logEventTx(ctx context.Context, tx *sql.Tx, taskID int64, kind, detail string) error {
+func logEventTx(ctx context.Context, tx *sql.Tx, taskID string, kind, detail string) error {
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO task_events(task_id, kind, detail, at) VALUES(?,?,?,?)`,
-		taskID, kind, detail, now())
+		`INSERT INTO task_events(id, task_id, kind, detail, at) VALUES(?,?,?,?,?)`,
+		db.NewUUID(), taskID, kind, detail, now())
 	return err
 }
 
 // cascadeCompleteTx walks ancestors of id and marks each completed while every
 // direct child is complete. Stops at the first ancestor that is not eligible.
 // Cascaded parents are also moved to the done milestone.
-func cascadeCompleteTx(ctx context.Context, tx *sql.Tx, id, doneMilestone int64) error {
+func cascadeCompleteTx(ctx context.Context, tx *sql.Tx, id, doneMilestone string) error {
 	ancs, err := ancestorIDs(ctx, tx, id)
 	if err != nil {
 		return err

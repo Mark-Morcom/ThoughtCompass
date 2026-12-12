@@ -12,7 +12,7 @@ var ErrDependencyCycle = errors.New("dependency would create a cycle")
 
 // AddDependency records that task must finish after dep (finish-to-start).
 // Self-edges and cycles are rejected. Soft-deleted rows cannot be linked.
-func (s *Service) AddDependency(taskID, depID int64) error {
+func (s *Service) AddDependency(taskID, depID string) error {
 	if taskID == depID {
 		return ErrDependencyCycle
 	}
@@ -36,9 +36,9 @@ func (s *Service) AddDependency(taskID, depID int64) error {
 
 // assertNoPathTx walks the dep graph from depID; if taskID is reachable,
 // adding taskID→depID would close a cycle.
-func assertNoPathTx(ctx context.Context, tx *sql.Tx, taskID, depID int64) error {
-	seen := map[int64]bool{depID: true}
-	stack := []int64{depID}
+func assertNoPathTx(ctx context.Context, tx *sql.Tx, taskID, depID string) error {
+	seen := map[string]bool{depID: true}
+	stack := []string{depID}
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -50,7 +50,7 @@ func assertNoPathTx(ctx context.Context, tx *sql.Tx, taskID, depID int64) error 
 			return err
 		}
 		for rows.Next() {
-			var d int64
+			var d string
 			if err := rows.Scan(&d); err != nil {
 				rows.Close()
 				return err
@@ -66,7 +66,7 @@ func assertNoPathTx(ctx context.Context, tx *sql.Tx, taskID, depID int64) error 
 }
 
 // RemoveDependency drops a finish-to-start edge (idempotent).
-func (s *Service) RemoveDependency(taskID, depID int64) error {
+func (s *Service) RemoveDependency(taskID, depID string) error {
 	res, err := s.db.DB().ExecContext(s.ctx(),
 		`DELETE FROM task_deps WHERE task_id=? AND depends_on=?`, taskID, depID)
 	if err != nil {
@@ -76,12 +76,12 @@ func (s *Service) RemoveDependency(taskID, depID int64) error {
 }
 
 // Dependencies returns the task's prerequisite tasks (active ones only).
-func (s *Service) Dependencies(taskID int64) ([]Task, error) {
+func (s *Service) Dependencies(taskID string) ([]Task, error) {
 	rows, err := s.db.DB().QueryContext(s.ctx(),
 		`SELECT `+taskCols+` FROM tasks t
 		 JOIN task_deps d ON d.depends_on=t.id
 		 WHERE d.task_id=? AND t.deleted_at IS NULL
-		 ORDER BY t.sort_order, t.id`, taskID)
+		 ORDER BY t.sort_order, t.rowid`, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Dependencies(taskID int64) ([]Task, error) {
 }
 
 // BlockedBy returns active, incomplete prerequisites for a task.
-func (s *Service) BlockedBy(taskID int64) ([]Task, error) {
+func (s *Service) BlockedBy(taskID string) ([]Task, error) {
 	deps, err := s.Dependencies(taskID)
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (s *Service) BlockedBy(taskID int64) ([]Task, error) {
 
 // SetDates updates a task's planned start/finish. Empty strings clear.
 // Values are stored verbatim — naive local 'YYYY-MM-DD[ HH:MM]'.
-func (s *Service) SetDates(id int64, start, finish *string) error {
+func (s *Service) SetDates(id string, start, finish *string) error {
 	// Inverted windows are meaningless — validate the effective pair,
 	// including the stored counterpart when only one side is being set.
 	var curStart, curFinish *string
@@ -141,7 +141,7 @@ func (s *Service) SetDates(id int64, start, finish *string) error {
 }
 
 // SetGanttMilestone flags/unflags a task as a Gantt milestone.
-func (s *Service) SetGanttMilestone(id int64, on bool) error {
+func (s *Service) SetGanttMilestone(id string, on bool) error {
 	v := 0
 	if on {
 		v = 1
@@ -167,7 +167,7 @@ func (s *Service) CalendarEntries(from, to string) ([]Task, error) {
 		   OR substr(t.finish_date,1,10) BETWEEN ? AND ?
 		   OR (substr(t.due_date,1,10) < ? AND t.completed_at IS NULL)
 		 )
-		 ORDER BY t.sort_order, t.id`,
+		 ORDER BY t.sort_order, t.rowid`,
 		from, to, from, to, from, to, from)
 	if err != nil {
 		return nil, err

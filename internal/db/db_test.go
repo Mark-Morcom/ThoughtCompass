@@ -117,7 +117,7 @@ func TestV7UpgradePreservesSessionAndTaskData(t *testing.T) {
 func assertListName(t *testing.T, d *sql.DB, want string) {
 	t.Helper()
 	var name string
-	if err := d.QueryRow(`SELECT name FROM lists WHERE id=1`).Scan(&name); err != nil || name != want {
+	if err := d.QueryRow(`SELECT name FROM lists ORDER BY created_at LIMIT 1`).Scan(&name); err != nil || name != want {
 		t.Fatalf("list name=%q, want %q, err=%v", name, want, err)
 	}
 }
@@ -316,15 +316,24 @@ INSERT INTO task_deps(task_id,depends_on,created_at) VALUES(13,12,1)`); err != n
 	}
 	defer d.Close()
 	var title, notes string
-	if err := d.DB().QueryRow(`SELECT title,description FROM tasks WHERE id=12`).Scan(&title, &notes); err != nil || title != "project" || notes != "private notes" {
+	if err := d.DB().QueryRow(`SELECT title,description FROM tasks WHERE title='project'`).Scan(&title, &notes); err != nil || title != "project" || notes != "private notes" {
 		t.Fatalf("task changed: %q %q %v", title, notes, err)
 	}
-	var parent, dependency int
-	if err := d.DB().QueryRow(`SELECT parent_id FROM tasks WHERE id=13`).Scan(&parent); err != nil || parent != 12 {
-		t.Fatalf("hierarchy changed: %d %v", parent, err)
+	// Relationships are expressed in the new identity: the child's parent_id
+	// and the dependency must both equal the parent's migrated UUID.
+	var parentUUID, childUUID string
+	if err := d.DB().QueryRow(`SELECT id FROM tasks WHERE title='project'`).Scan(&parentUUID); err != nil {
+		t.Fatal(err)
 	}
-	if err := d.DB().QueryRow(`SELECT depends_on FROM task_deps WHERE task_id=13`).Scan(&dependency); err != nil || dependency != 12 {
-		t.Fatalf("dependency changed: %d %v", dependency, err)
+	if err := d.DB().QueryRow(`SELECT id FROM tasks WHERE title='child'`).Scan(&childUUID); err != nil {
+		t.Fatal(err)
+	}
+	var parent, dependency string
+	if err := d.DB().QueryRow(`SELECT parent_id FROM tasks WHERE id=?`, childUUID).Scan(&parent); err != nil || parent != parentUUID {
+		t.Fatalf("hierarchy changed: %q %v", parent, err)
+	}
+	if err := d.DB().QueryRow(`SELECT depends_on FROM task_deps WHERE task_id=?`, childUUID).Scan(&dependency); err != nil || dependency != parentUUID {
+		t.Fatalf("dependency changed: %q %v", dependency, err)
 	}
 	var payload string
 	if err := d.DB().QueryRow(`SELECT payload FROM workspace_sessions WHERE workspace_id='everything'`).Scan(&payload); err != nil || payload != "" {

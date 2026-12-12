@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"thoughtcompass/internal/db"
 	"errors"
 	"strings"
 	"time"
@@ -12,7 +13,7 @@ import (
 // stored on the event and expanded read-only per query — occurrences are
 // never materialised.
 type Event struct {
-	ID            int64   `json:"id"`
+	ID            string  `json:"id"`
 	EnvironmentID string  `json:"environmentId"`
 	Title         string  `json:"title"`
 	Notes         string  `json:"notes"`
@@ -68,13 +69,12 @@ func (s *Service) CreateEvent(title, day string, endDay *string, startMin, endMi
 		recurrence = ""
 	}
 	now := time.Now().Unix()
-	res, err := s.db.DB().ExecContext(s.ctx(),
-		`INSERT INTO events(environment_id,title,notes,day,end_day,start_min,end_min,recurrence,until,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		s.environmentID, title, notes, day, endDay, startMin, endMin, recurrence, until, now, now)
-	if err != nil {
+	id := db.NewUUID()
+	if _, err := s.db.DB().ExecContext(s.ctx(),
+		`INSERT INTO events(id,environment_id,title,notes,day,end_day,start_min,end_min,recurrence,until,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, s.environmentID, title, notes, day, endDay, startMin, endMin, recurrence, until, now, now); err != nil {
 		return Event{}, err
 	}
-	id, _ := res.LastInsertId()
 	return Event{ID: id, EnvironmentID: s.environmentID, Title: title, Notes: notes, Day: day, EndDay: endDay, StartMin: startMin, EndMin: endMin, Recurrence: recurrence, Until: until, CreatedAt: now, UpdatedAt: now}, nil
 }
 
@@ -91,7 +91,7 @@ func (s *Service) UpdateEvent(e Event) error {
 	return err
 }
 
-func (s *Service) DeleteEvent(id int64) error {
+func (s *Service) DeleteEvent(id string) error {
 	_, err := s.db.DB().ExecContext(s.ctx(), `UPDATE events SET deleted_at=? WHERE id=? AND environment_id=?`, time.Now().Unix(), id, s.environmentID)
 	return err
 }

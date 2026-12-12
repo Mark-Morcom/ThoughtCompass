@@ -3,11 +3,11 @@ import { trackService } from '../src/lib/service-lifecycle.js'
 const day = new Date().toISOString().slice(0, 10)
 const now = Math.floor(Date.now() / 1000)
 const tasks = [
-  { id: 1, listId: 1, parentId: null, title: 'Foundation project', description: '', dueDate: day, startDate: day, finishDate: day, priority: 1, milestoneId: 1, childCount: 1, completedChildCount: 0, childTitles: ['Foundation child'], createdAt: now - 86400 },
-  { id: 2, listId: 1, parentId: 1, title: 'Foundation child', description: '', dueDate: day, priority: 1, milestoneId: 1, childCount: 0, completedChildCount: 0, createdAt: now - 86400 },
+  { id: '11111111-1111-4111-a111-111111111111', listId: 'a1111111-1111-4111-a111-111111111111', parentId: null, title: 'Foundation project', description: '', dueDate: day, startDate: day, finishDate: day, priority: 1, milestoneId: '00000000-0000-4000-a000-000000000001', childCount: 1, completedChildCount: 0, childTitles: ['Foundation child'], createdAt: now - 86400 },
+  { id: '22222222-2222-4222-a222-222222222222', listId: 'a1111111-1111-4111-a111-111111111111', parentId: '11111111-1111-4111-a111-111111111111', title: 'Foundation child', description: '', dueDate: day, priority: 1, milestoneId: '00000000-0000-4000-a000-000000000001', childCount: 0, completedChildCount: 0, createdAt: now - 86400 },
 ]
-const lists = [{ id: 1, name: 'Foundation list', description: '', outstanding: 2 }]
-const milestones = [{ id: 1, name: 'To Do', sortOrder: 0 }, { id: 2, name: 'In Progress', sortOrder: 1, isWip: true, isRecorded: true }, { id: 3, name: 'Done', sortOrder: 2, isDone: true }]
+const lists = [{ id: 'a1111111-1111-4111-a111-111111111111', name: 'Foundation list', description: '', outstanding: 2 }]
+const milestones = [{ id: '00000000-0000-4000-a000-000000000001', name: 'To Do', sortOrder: 0 }, { id: '00000000-0000-4000-a000-000000000002', name: 'In Progress', sortOrder: 1, isWip: true, isRecorded: true }, { id: '00000000-0000-4000-a000-000000000003', name: 'Done', sortOrder: 2, isDone: true }]
 const focusSessions = []
 let focusSessionSeq = 1
 const events = []
@@ -168,10 +168,10 @@ const api = {
   Settings: () => copy(settings),
   SetSetting: (key, value) => { settings[key] = value },
   Version: () => 'test',
-  Home: (env) => { const vis = visibleTasks(env); return copy({ lastOpened: vis[0], focusTasks: [vis[0]], dueToday: [vis[0]], overdue: [], upcoming: [], capacity: 'normal', inboxId: 1 }) },
+  Home: (env) => { const vis = visibleTasks(env); return copy({ lastOpened: vis[0], focusTasks: [vis[0]], dueToday: [vis[0]], overdue: [], upcoming: [], capacity: 'normal', inboxId: 'a1111111-1111-4111-a111-111111111111' }) },
   AllTasks: (env) => copy(visibleTasks(env)),
-  TasksIn: (env, listID, parentID) => copy(visibleTasks(env).filter(t => t.listId === listID && t.parentId === parentID)),
-  Board: (env, listID, parentID) => copy(milestones.map(m => ({ ...m, tasks: visibleTasks(env).filter(t => t.milestoneId === m.id && t.parentId === (parentID || null)) }))),
+  TasksIn: (env, listID, parentID) => copy(visibleTasks(env).filter(t => t.listId === listID && (t.parentId || null) === (parentID || null))),
+  Board: (env, listID, parentID) => copy(milestones.map(m => ({ ...m, tasks: visibleTasks(env).filter(t => t.milestoneId === m.id && (t.parentId || null) === (parentID || null)) }))),
   Milestones: () => copy(milestones),
   WIPCount: () => 0,
   CalendarEntries: (env, from) => copy(visibleTasks(env).filter(t => t.dueDate || t.startDate || t.finishDate)),
@@ -192,12 +192,12 @@ const api = {
       const ok = parentId ? inScope(env, parentId) : sc.listIDs.includes(listId)
       if (!ok) throw new Error('choose an included list or project as the capture destination in environment settings')
     }
-    const task = { ...tasks[0], id: Math.max(...tasks.map(t => t.id)) + 1, listId, parentId, title, description: '', childCount: 0, childTitles: [], dueDate: null }
+    const task = { ...tasks[0], id: crypto.randomUUID(), listId, parentId, title, description: '', childCount: 0, childTitles: [], dueDate: null }
     tasks.push(task)
     return copy(task)
   },
   CreateList: (env, name) => {
-    const list = { id: Math.max(...lists.map(l => l.id)) + 1, name, description: '', outstanding: 0 }
+    const list = { id: crypto.randomUUID(), name, description: '', outstanding: 0 }
     lists.push(list)
     const sc = scopes[env]
     if (sc && sc.mode === 'selected') sc.listIDs.push(list.id)
@@ -212,7 +212,7 @@ const api = {
       if (!dl) throw new Error('choose an included list or project as the capture destination in environment settings')
       return api.CreateTask(env, dl, sc.defaultParentID || null, title)
     }
-    return api.CreateTask(env, 1, null, title)
+    return api.CreateTask(env, lists[0].id, null, title)
   },
   ActiveExperience: () => readExperiences().active,
   SetActiveExperience: id => {
@@ -232,7 +232,7 @@ const api = {
   },
   ExperienceHistory: () => [],
   RestoreExperienceState: () => 1,
-  EnvironmentScope: id => copy(scopes[id] || { mode: 'all', listIDs: [], rootIDs: [], defaultListID: 0, defaultParentID: 0, revision: 0 }),
+  EnvironmentScope: id => copy(scopes[id] || { mode: 'all', listIDs: [], rootIDs: [], defaultListID: '', defaultParentID: '', revision: 0 }),
   SaveEnvironmentScope: (id, mode, listIDs, rootIDs, defaultListID, defaultParentID, revision) => {
     const cur = scopes[id] || { revision: 0 }
     if (id === 'everything') throw new Error('Everything always includes all lists and tasks')
@@ -243,7 +243,7 @@ const api = {
   },
   RenameMilestone: (id, name) => { milestones.find(m => m.id === id).name = name },
   CreateMilestone: (name, recorded) => {
-    const m = { id: Math.max(...milestones.map(x => x.id)) + 1, name, sortOrder: milestones.length, isRecorded: !!recorded }
+    const m = { id: crypto.randomUUID(), name, sortOrder: milestones.length, isRecorded: !!recorded }
     milestones.push(m)
     return copy(m)
   },

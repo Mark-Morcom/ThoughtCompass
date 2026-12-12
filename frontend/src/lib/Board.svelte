@@ -8,8 +8,8 @@
   let {
     savedState = {}, onState = () => {},
     revision = 0,
-    listID = 0,        // 0 = combined
-    parentID = 0,      // >0 = subtask board
+    listID = '',        // 0 = combined
+    parentID = '',      // >0 = subtask board
     title = '',
     onOpen,            // (taskId) => {}
     onBoard,           // (taskId, title) => {} — drill into a card's subtask board
@@ -179,7 +179,7 @@
 
 <div class="board-wrap">
   <div class="board-top">
-    {#if parentID > 0}
+    {#if parentID}
       <button class="mini" onclick={() => onBack?.()}>← {tr('board.back')}</button>
     {/if}
     <h1>{title || tr('board.title')}</h1>

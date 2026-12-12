@@ -17,7 +17,7 @@
     offerUndo,             // (label, fn) => {} — optional undo affordance
   } = $props()
 
-  const stateKey = untrack(() => `${listID}:${parentID ?? 0}`)
+  const stateKey = untrack(() => `${listID}:${parentID ?? ''}`)
   const initial = untrack(() => savedState.taskLists?.[stateKey] ?? {})
   let items = $state([])
   let expanded = $state(initial.expanded ?? {})       // taskID -> bool
@@ -47,7 +47,7 @@
       if (version !== loadVersion) return
       items = nextItems
       const childIDs = nextItems.filter(item => expanded[item.id]).map(item => String(item.id))
-      const children = await Promise.all(childIDs.map(id => TaskService.TasksIn(currentList, +id)))
+      const children = await Promise.all(childIDs.map(id => TaskService.TasksIn(currentList, id)))
       if (version !== loadVersion) return
       childrenOf = { ...childrenOf, ...Object.fromEntries(childIDs.map((id, i) => [id, children[i]])) }
     } catch (e) { if (version === loadVersion) err = String(e?.message ?? e) }
@@ -64,7 +64,7 @@
     if (tasks === null) await load()
     // refresh expanded children
     for (const id of Object.keys(childrenOf)) {
-      if (expanded[id]) childrenOf[id] = await TaskService.TasksIn(listID, +id)
+      if (expanded[id]) childrenOf[id] = await TaskService.TasksIn(listID, id)
     }
     onChanged?.()
   }

@@ -25,7 +25,7 @@ type ActivityRow struct {
 // timeline can render observed work (created → column moves → done)
 // instead of planned dates. Events only exist from migration v6 onward;
 // older tasks fall back to created_at/completed_at on the task itself.
-func (s *Service) Activity(listID *int64) ([]ActivityRow, error) {
+func (s *Service) Activity(listID *string) ([]ActivityRow, error) {
 	all, err := s.tasksForGantt(listID) // same loader: all live tasks, tree scope
 	if err != nil {
 		return nil, err
@@ -39,8 +39,8 @@ func (s *Service) Activity(listID *int64) ([]ActivityRow, error) {
 		return nil, err
 	}
 
-	children := map[int64][]Task{}
-	visible := map[int64]bool{}
+	children := map[string][]Task{}
+	visible := map[string]bool{}
 	for _, t := range all {
 		visible[t.ID] = true
 	}
@@ -94,16 +94,16 @@ func (s *Service) Activity(listID *int64) ([]ActivityRow, error) {
 }
 
 // allTaskEvents loads the whole event log grouped by task.
-func (s *Service) allTaskEvents() (map[int64][]ActivityEvent, error) {
+func (s *Service) allTaskEvents() (map[string][]ActivityEvent, error) {
 	rows, err := s.readQuery(s.ctx(),
 		`SELECT task_id, kind, detail, at FROM task_events ORDER BY task_id, at`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64][]ActivityEvent{}
+	out := map[string][]ActivityEvent{}
 	for rows.Next() {
-		var id int64
+		var id string
 		var e ActivityEvent
 		if err := rows.Scan(&id, &e.Kind, &e.Detail, &e.At); err != nil {
 			return nil, err

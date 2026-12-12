@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { activityFor, shellSnapshot, parseShellSnapshot } from '../src/lib/shell-state.js'
 
 test('single editor shell snapshot round trips without task data', () => {
-  const state = shellSnapshot('list', 42, 'planned', false, 300)
+  const state = shellSnapshot('list', 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', 'planned', false, 300)
   assert.deepEqual(parseShellSnapshot(JSON.stringify(state)), state)
   assert.equal(state.editor.id, 'main-editor')
   assert.equal(state.editor.groupId, 'main')
@@ -26,7 +26,7 @@ test('malformed and unsupported snapshots are rejected, not guessed', () => {
     s => s.editor.kind = 'unknown',
     s => s.editor.id = 'other',
     s => s.editor.groupId = 'other',
-    s => s.editor.listID = -1,
+    s => s.editor.listID = 42,
     s => s.editor.mode = 'unknown',
     s => s.sidebar.width = 199,
     s => s.sidebar.width = 361,

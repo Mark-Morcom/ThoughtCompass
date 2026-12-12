@@ -22,8 +22,8 @@ type GanttRow struct {
 
 // DepEdge is a finish-to-start dependency: From must finish before To starts.
 type DepEdge struct {
-	From int64 `json:"from"`
-	To   int64 `json:"to"`
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // GanttView is the full payload for a Gantt chart.
@@ -36,14 +36,14 @@ type GanttView struct {
 // Only branches carrying at least one date or milestone are included.
 // Parent rows derive their window from children when their own planned
 // dates are unset — derived windows are flagged, never written back.
-func (s *Service) Gantt(listID *int64) (GanttView, error) {
+func (s *Service) Gantt(listID *string) (GanttView, error) {
 	var gv GanttView
 	all, err := s.tasksForGantt(listID)
 	if err != nil {
 		return gv, err
 	}
-	children := map[int64][]Task{}
-	visible := map[int64]bool{}
+	children := map[string][]Task{}
+	visible := map[string]bool{}
 	for _, t := range all {
 		visible[t.ID] = true
 	}
@@ -69,10 +69,10 @@ func (s *Service) Gantt(listID *int64) (GanttView, error) {
 	}
 
 	type window struct{ s, f string }
-	eff := map[int64]window{}
-	derived := map[int64]bool{}
-	hasDate := map[int64]bool{} // task itself carries a date/milestone
-	subHas := map[int64]bool{}  // task or any descendant carries a date/milestone
+	eff := map[string]window{}
+	derived := map[string]bool{}
+	hasDate := map[string]bool{} // task itself carries a date/milestone
+	subHas := map[string]bool{}  // task or any descendant carries a date/milestone
 
 	// Pass 1 (post-order): effective windows + subtree inclusion.
 	var compute func(t Task) window
@@ -150,14 +150,14 @@ func (s *Service) Gantt(listID *int64) (GanttView, error) {
 
 // tasksForGantt loads every non-deleted task in scope (whole tree —
 // filtering happens during the walk).
-func (s *Service) tasksForGantt(listID *int64) ([]Task, error) {
+func (s *Service) tasksForGantt(listID *string) ([]Task, error) {
 	q := `SELECT ` + taskCols + ` FROM tasks t WHERE t.deleted_at IS NULL`
 	args := []any{}
 	if listID != nil {
 		q += ` AND t.list_id=?`
 		args = append(args, *listID)
 	}
-	rows, err := s.readQuery(s.ctx(), q+` ORDER BY t.sort_order, t.id`, args...)
+	rows, err := s.readQuery(s.ctx(), q+` ORDER BY t.sort_order, t.rowid`, args...)
 	if err != nil {
 		return nil, err
 	}
