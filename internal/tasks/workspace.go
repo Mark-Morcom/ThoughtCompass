@@ -41,14 +41,14 @@ func validateWorkspaceSession(payload string, revision int64) error {
 			ID      string `json:"id"`
 			GroupID string `json:"groupId"`
 			Kind    string `json:"kind"`
-			ListID  *int64 `json:"listID"`
+			ListID  *string `json:"listID"`
 			Mode    string `json:"mode"`
 		} `json:"editor"`
 	}
 	if err := json.Unmarshal([]byte(payload), &state); err != nil {
 		return err
 	}
-	if state.Version != 1 || state.Sidebar.Visible == nil || state.Sidebar.Width < 200 || state.Sidebar.Width > 360 || state.Editor.ID != "main-editor" || state.Editor.GroupID != "main" || state.Editor.ListID == nil || *state.Editor.ListID < 0 || (state.Editor.Kind == "list" && *state.Editor.ListID == 0) {
+	if state.Version != 1 || state.Sidebar.Visible == nil || state.Sidebar.Width < 200 || state.Sidebar.Width > 360 || state.Editor.ID != "main-editor" || state.Editor.GroupID != "main" || state.Editor.ListID == nil || len(*state.Editor.ListID) > 100 || (state.Editor.Kind == "list" && *state.Editor.ListID == "") {
 		return errors.New("unsupported workspace session")
 	}
 	switch state.Editor.Kind {

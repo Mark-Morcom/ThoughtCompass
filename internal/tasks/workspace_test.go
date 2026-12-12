@@ -7,7 +7,7 @@ import (
 	"thoughtcompass/internal/db"
 )
 
-const testWorkspacePayload = `{"version":1,"sidebar":{"visible":true,"width":240},"editor":{"id":"main-editor","groupId":"main","kind":"home","listID":0,"mode":"planned"}}`
+const testWorkspacePayload = `{"version":1,"sidebar":{"visible":true,"width":240},"editor":{"id":"main-editor","groupId":"main","kind":"home","listID":"","mode":"planned"}}`
 
 func TestWorkspaceSessionPersistence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tasks.db")

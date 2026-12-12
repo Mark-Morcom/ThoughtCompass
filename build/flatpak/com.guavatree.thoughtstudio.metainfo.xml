@@ -14,6 +14,9 @@
   </description>
   <launchable type="desktop-id">com.guavatree.thoughtstudio.desktop</launchable>
   <releases>
+    <release version="0.27.1" date="2026-12-12">
+      <description><p>Fix: launching Thought Studio while it is minimised to the tray now raises the existing window instead of starting a second instance. Fix: workspace layout sessions save correctly again after the identity migration.</p></description>
+    </release>
     <release version="0.27.0" date="2026-12-12">
       <description><p>Sync-ready identity: every task, list, milestone, event and session now carries a globally unique stable identifier instead of a database row number. Existing data migrates automatically and losslessly on first launch, with a safety backup taken beforehand. This is invisible in daily use — it is the foundation that future mobile applications and device synchronisation will build on.</p></description>
     </release>

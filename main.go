@@ -98,6 +98,11 @@ func main() {
 	svc := tasks.NewService(database)
 	taskSvc := NewTaskService(svc)
 
+	// The window is declared before application.New because the single
+	// instance callback needs to reach it — a second launch must raise the
+	// running window, not start a parallel instance against the same
+	// database.
+	var win *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "Thought Studio",
 		Description: "Hierarchical task manager",
@@ -116,12 +121,22 @@ func main() {
 			// process may own its a11y bus name.
 			ApplicationID: "com.guavatree.thoughtstudio",
 		},
+		SingleInstance: &application.SingleInstanceOptions{
+			// The flatpak sandbox permits owning names under the app id, so
+			// the dbus lock works unmodified inside it.
+			UniqueID: "com.guavatree.thoughtstudio",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if win != nil {
+					win.Show().Focus()
+				}
+			},
+		},
 	})
 
 	// Backup service needs the app handle for dialogs.
 	app.RegisterService(application.NewService(NewBackupService(database, app)))
 
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:         "Thought Studio",
 		Width:         1100,
 		Height:        720,

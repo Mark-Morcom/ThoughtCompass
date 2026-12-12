@@ -10,7 +10,7 @@ type editorSessionEntry struct {
 	ID      string          `json:"id"`
 	GroupID string          `json:"groupId"`
 	Kind    string          `json:"kind"`
-	ListID  *int64          `json:"listID"`
+	ListID  *string         `json:"listID"`
 	Mode    string          `json:"mode"`
 	Context json.RawMessage `json:"context"`
 }
@@ -42,7 +42,7 @@ func validateEditorSession(payload string) error {
 	}
 	ids := map[string]bool{}
 	for _, editor := range append(append([]editorSessionEntry{}, state.Editors...), state.Closed...) {
-		if editor.ID == "" || len(editor.ID) > 100 || ids[editor.ID] || editor.GroupID != "main" || !editorKindPattern.MatchString(editor.Kind) || editor.ListID == nil || *editor.ListID < 0 || *editor.ListID > 9007199254740991 || (editor.Kind == "list" && *editor.ListID == 0) || (editor.Mode != "planned" && editor.Mode != "activity") || len(editor.Context) > 32768 {
+		if editor.ID == "" || len(editor.ID) > 100 || ids[editor.ID] || editor.GroupID != "main" || !editorKindPattern.MatchString(editor.Kind) || editor.ListID == nil || len(*editor.ListID) > 100 || (editor.Kind == "list" && *editor.ListID == "") || (editor.Mode != "planned" && editor.Mode != "activity") || len(editor.Context) > 32768 {
 			return errors.New("invalid editor descriptor")
 		}
 		var context map[string]json.RawMessage

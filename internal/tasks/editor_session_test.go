@@ -11,7 +11,7 @@ import (
 )
 
 func editorEntry(id string) map[string]any {
-	return map[string]any{"id": id, "groupId": "main", "kind": "calendar", "listID": 0, "mode": "planned", "context": map[string]any{}}
+	return map[string]any{"id": id, "groupId": "main", "kind": "calendar", "listID": "", "mode": "planned", "context": map[string]any{}}
 }
 
 func editorPayload(t *testing.T, mutate func(map[string]any)) string {
