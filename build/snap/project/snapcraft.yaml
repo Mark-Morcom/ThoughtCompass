@@ -4,7 +4,6 @@ base: core24
 confinement: strict
 grade: stable
 license: Apache-2.0
-adopt-info: thoughtstudio
 
 summary: Local-first cognitive support and hierarchical task management
 description: |
@@ -66,7 +65,6 @@ parts:
       - libwebkitgtk-6.0-dev
     override-pull: |
       craftctl default
-      craftctl set version="$(cat VERSION)"
     override-build: |
       CGO_ENABLED=1 go build -o $SNAPCRAFT_PART_INSTALL/bin/thoughtstudio .
       install -Dm644 thoughtstudio.desktop $SNAPCRAFT_PART_INSTALL/usr/share/applications/thoughtstudio.desktop

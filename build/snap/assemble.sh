@@ -11,6 +11,11 @@ echo "== building frontend =="
 SRC=build/snap/project/src
 rm -rf "$SRC"
 mkdir -p "$SRC/frontend"
+
+# Stamp the version into the yaml itself: snapcraft caches the pull step, so
+# craftctl-based versioning silently goes stale on rebuilds.
+sed -i "/^version: /d" build/snap/project/snapcraft.yaml
+sed -i "/^base: /a version: '$(cat VERSION)'" build/snap/project/snapcraft.yaml
 echo "== copying go module + assets =="
 cp go.mod go.sum main.go app.go VERSION "$SRC/"
 cp -a internal "$SRC/internal"
