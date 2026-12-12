@@ -1,0 +1,23 @@
+#!/bin/bash
+# Assembles a minimal snap build tree at build/snap/project/src.
+# Snapcraft copies whatever is in the project into the build VM, so we
+# keep the payload to exactly what the compile needs (~20MB not 1.9GB).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+echo "== building frontend =="
+(cd frontend && pnpm build)
+
+SRC=build/snap/project/src
+rm -rf "$SRC"
+mkdir -p "$SRC/frontend"
+echo "== copying go module + assets =="
+cp go.mod go.sum main.go app.go VERSION "$SRC/"
+cp -a internal "$SRC/internal"
+cp -a frontend/dist "$SRC/frontend/dist"
+# any other go files at root
+for f in *.go; do [ "$f" != main.go ] && [ "$f" != app.go ] && cp "$f" "$SRC/" 2>/dev/null || true; done
+cp build/appicon.png "$SRC/appicon.png"
+cp build/snap/gui/thoughtstudio.desktop "$SRC/thoughtstudio.desktop"
+echo "== payload size =="
+du -sh "$SRC"

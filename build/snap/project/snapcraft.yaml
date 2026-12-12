@@ -1,0 +1,76 @@
+name: thoughtstudio
+title: Thought Studio
+base: core24
+confinement: strict
+grade: stable
+license: Apache-2.0
+adopt-info: thoughtstudio
+
+summary: Local-first cognitive support and hierarchical task management
+description: |
+  Thought Studio is an offline-first productivity and cognitive-support
+  application. It helps you organise your life, manage tasks and activities,
+  and work with your own cognitive needs — through calm, uncluttered
+  interfaces designed for low cognitive load.
+
+  Guided walks you through your work one step at a time; Studio gives you
+  the full planning environment. Your data stays on your device: there is
+  no cloud account, no subscription, and no dependency on an internet
+  connection.
+
+  Everything is stored locally in an open SQLite database. Backup and
+  restore are built in. Thought Studio never phones home.
+
+apps:
+  thoughtstudio:
+    command: bin/thoughtstudio
+    extensions: [gnome]
+    environment:
+      # WebKitGTK's internal bubblewrap sandbox cannot nest inside snap
+      # confinement; the snap sandbox itself provides the isolation.
+      WEBKIT_FORCE_SANDBOX: "0"
+      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+      # The dmabuf zero-copy renderer is unstable under snap GPU isolation
+      # and produces blank webviews; fall back to the software path.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+
+# WebKitGTK looks up its helper processes (WebKitWebProcess and friends)
+# at the compile-time path /usr/lib/<triplet>/webkitgtk-6.0 — an env var
+# no longer exists for this. Inside the snap that path belongs to the
+# core24 base, which has no WebKit. Bind the snap's own staged copy over
+# it; the source exists in our squashfs from setup time, unlike
+# content-snap paths which mount too late.
+layout:
+  /usr/lib/x86_64-linux-gnu/webkitgtk-6.0:
+    bind: $SNAP/usr/lib/x86_64-linux-gnu/webkitgtk-6.0
+
+# snapd permits owning session-bus names matching the snap name. The
+# single-instance lock is thoughtstudio.SingleInstance; without this slot
+# apparmor would deny the bind and the app would refuse to start.
+slots:
+  single-instance:
+    interface: dbus
+    bus: session
+    name: thoughtstudio.SingleInstance
+
+parts:
+  thoughtstudio:
+    plugin: nil
+    source: src
+    build-snaps:
+      - go/latest/stable
+    build-packages:
+      - gcc
+      - pkg-config
+      - libgtk-4-dev
+      - libwebkitgtk-6.0-dev
+    override-pull: |
+      craftctl default
+      craftctl set version="$(cat VERSION)"
+    override-build: |
+      CGO_ENABLED=1 go build -o $SNAPCRAFT_PART_INSTALL/bin/thoughtstudio .
+      install -Dm644 thoughtstudio.desktop $SNAPCRAFT_PART_INSTALL/usr/share/applications/thoughtstudio.desktop
+      install -Dm644 appicon.png $SNAPCRAFT_PART_INSTALL/usr/share/icons/hicolor/1024x1024/apps/thoughtstudio.png
+    stage-packages:
+      - libwebkitgtk-6.0-4
+      - bubblewrap

@@ -12,6 +12,7 @@ finish-args:
   - --filesystem=home
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=thoughtstudio.SingleInstance
 
 modules:
   - name: thoughtstudio

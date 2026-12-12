@@ -122,9 +122,10 @@ func main() {
 			ApplicationID: "com.guavatree.thoughtstudio",
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			// The flatpak sandbox permits owning names under the app id, so
-			// the dbus lock works unmodified inside it.
-			UniqueID: "com.guavatree.thoughtstudio",
+			// The lock name must be ownable inside both sandboxes: flatpak
+			// permits names under the app id plus explicit own-name entries, and
+			// snapd permits names matching the snap name — hence this shape.
+			UniqueID: "thoughtstudio",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				if win != nil {
 					win.Show().Focus()
